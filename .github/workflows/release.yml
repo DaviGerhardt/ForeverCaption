@@ -1,0 +1,52 @@
+name: Publicar versao
+
+# So publica quando alguem manda (Actions > Publicar versao > Run workflow)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  teste:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/teste.yml
+
+  release:
+    needs: teste
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: instalador
+          path: out
+      - name: Publicar a versao (Releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(python3 -c 'import json;print(json.load(open("latest.json"))["version"])')
+          tag="v$ver"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "A versao $tag ja existe. Para publicar, aumente a versao no manifest e no latest.json."
+            exit 1
+          fi
+          notes=$(python3 -c 'import json;print(json.load(open("latest.json"))["notes"])')
+          cat > notes.md <<NOTES
+          $notes
+
+          ### Como instalar
+          1. Baixe o **ForeverCaption-Setup-v$ver.exe** aqui embaixo, em *Assets*, e dê dois cliques.
+             Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** > **Executar assim mesmo**.
+          2. No Premiere: **Janela > Extensões > ForeverCaption**. Se ele não aparecer, feche e abra o Premiere.
+
+          Já tem o ForeverCaption? O painel avisa e atualiza com um clique, ou rode este instalador por cima.
+
+          by revmpt
+          NOTES
+          gh release create "$tag" "out/ForeverCaption-Setup-v$ver.exe" --target "$GITHUB_SHA" --title "ForeverCaption $ver" --notes-file notes.md

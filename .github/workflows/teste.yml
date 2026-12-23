@@ -1,0 +1,62 @@
+name: Testar o instalador (nao publica)
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['extension/**', 'release/**', 'test/**', 'latest.json', '.github/workflows/**']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      VULKAN_VERSION: 1.4.357.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir o codigo do painel
+        shell: bash
+        run: |
+          for f in extension/js/*.js release/*.js release/motor/*.js test/*.js; do node --check "$f"; done
+          npx --yes acorn@8 --ecma3 --silent extension/jsx/host.jsx
+          node test/texto.js
+      - name: Motor ja montado?
+        id: motor
+        uses: actions/cache@v4
+        with:
+          path: extension/motor
+          key: motor-${{ hashFiles('release/motor/**') }}
+      - name: Vulkan SDK
+        if: steps.motor.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o "$env:RUNNER_TEMP/vk.exe" "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          & "$env:RUNNER_TEMP/vk.exe" --accept-licenses --default-answer --confirm-command install | Out-Null
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION"
+      - name: Montar o motor
+        if: steps.motor.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: release/motor/montar.ps1
+      - name: Testar o motor no Windows
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/m.bin" https://github.com/ggml-org/whisper.cpp/raw/v1.9.6/models/for-tests-ggml-tiny.bin
+          FC_MOTOR="$(cygpath -w extension/motor/forevercaption-motor-cpu.exe)" FC_MODELO="$(cygpath -w "$RUNNER_TEMP/m.bin")" node test/motor.js
+      - name: Inno Setup
+        shell: bash
+        run: test -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" || choco install innosetup -y --no-progress
+      - name: Montar o instalador
+        shell: bash
+        run: node release/build.js 0.0.9 && node release/build.js
+      - name: Instalar, atualizar e desinstalar
+        shell: bash
+        run: node test/instalador.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador
+          path: out/ForeverCaption-Setup-v*.exe
+          retention-days: 7

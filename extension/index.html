@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>ForeverCaption</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<!--logo--><defs><linearGradient id="lg" x2="1" y2="1"><stop stop-color="#8fd0ff"/><stop offset=".5" stop-color="#7d9bff"/><stop offset="1" stop-color="#7a5cf5"/></linearGradient></defs><symbol id="logo" viewBox="0 0 40 40"><path fill="url(#lg)" d="M11 5h18a9 9 0 0 1 9 9v9a9 9 0 0 1-9 9H18l-8 6v-6.500A9 9 0 0 1 2 23v-9a9 9 0 0 1 9-9z"/><path fill="none" stroke="#fff" stroke-opacity="1" stroke-width="4" stroke-linecap="round" d="M11 15.5h8"/><path fill="none" stroke="#fff" stroke-opacity="1" stroke-width="4" stroke-linecap="round" d="M26 15.5h3"/><path fill="none" stroke="#fff" stroke-opacity="1" stroke-width="4" stroke-linecap="round" d="M11 23.5h3"/><path fill="none" stroke="#fff" stroke-opacity="1" stroke-width="4" stroke-linecap="round" d="M21 23.5h8"/></symbol><!--/logo-->
+</svg>
+<div class="ph0"><svg width="28" height="28" aria-hidden="true"><use href="#logo"/></svg><div><b>ForeverCaption</b> <span>by revmpt</span></div><button id="upd" class="upd" hidden>Atualizar</button><button class="ic" data-a="cfg" title="Ajustes" aria-label="Ajustes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></div>
+<div class="tabs"><div class="seg" id="tabs" style="--n:3;--i:0"><button data-a="tab:0" class="on">Transcrever</button><button data-a="tab:1">Falas</button><button data-a="tab:2">Estilo</button></div></div>
+<div id="body"></div>
+<div id="over"></div>
+<div id="toast" role="status"><span></span></div>
+<div id="up" hidden></div>
+<input id="files" type="file" multiple hidden accept=".wav,.mp3,.m4a,.aac,.ogg,.flac,.mp4,.mov">
+<script src="js/core.js"></script>
+<script src="js/text.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/valorant.js"></script>
+<script src="js/store.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/library.js"></script>
+<script src="js/timeline.js"></script>
+<script src="js/updater.js"></script>
+<script src="js/preview.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

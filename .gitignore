@@ -1,0 +1,5 @@
+out/
+node_modules/
+*.log
+extension/motor/*
+!extension/motor/.gitkeep
