@@ -26,7 +26,7 @@ jobs:
           node test/texto.js
       - name: Motor ja montado?
         id: motor
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: extension/motor
           key: motor-${{ hashFiles('release/motor/**') }}
@@ -41,6 +41,12 @@ jobs:
         if: steps.motor.outputs.cache-hit != 'true'
         shell: pwsh
         run: release/motor/montar.ps1
+      - name: Guardar o motor montado
+        if: steps.motor.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: extension/motor
+          key: motor-${{ hashFiles('release/motor/**') }}
       - name: Testar o motor no Windows
         shell: bash
         run: |

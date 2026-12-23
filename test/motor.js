@@ -1,5 +1,6 @@
 // node test/motor.js : liga, transcreve, cancela e desliga o motor de verdade (FC_MOTOR=...) e testa o download
 // com um site de mentira. FC_MODELO = modelo pequeno qualquer; sem ele usa o de teste do whisper.cpp.
+if (process.env.FC_MOTOR) process.env.FC_MOTOR = require('path').resolve(process.env.FC_MOTOR);
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), FC = require('./node.js')(), E = FC.engine;
 let bad = 0; const ok = (c, t, x) => { if (!c) bad++; console.log((c ? '  ok  ' : 'FALHA ') + t + (x !== undefined ? '  [' + x + ']' : '')); }, err = async (p) => { try { await p; return ''; } catch (e) { return e.message; } };
 (async () => {
@@ -27,4 +28,4 @@ let bad = 0; const ok = (c, t, x) => { if (!c) bad++; console.log((c ? '  ok  ' 
   // o Premiere fecha de repente: o motor sai sozinho quando a entrada acaba
   const c = require('child_process').spawn(process.execPath, ['-e', 'const F=require(' + JSON.stringify(path.join(__dirname, 'node.js')) + ')(' + JSON.stringify(FC.HOME) + ');F.engine.warm().then(m=>{console.log(m.p.pid);setTimeout(()=>process.kill(process.pid,"SIGKILL"),50)})'], { env: process.env }); let o = ''; c.stdout.on('data', (d) => { o += d; }); await new Promise((r2) => c.on('exit', r2)); await FC.sleep(500); alive = true; try { process.kill(+o, 0); alive = !(process.platform === 'linux' && /\) Z /.test(fs.readFileSync('/proc/' + (+o) + '/stat', 'utf8'))); } catch (e) { alive = false; } ok(+o > 0 && !alive, 'Premiere fechou de repente: o motor nao fica sobrando');
   fs.rmSync(FC.HOME, { recursive: true, force: true }); console.log(bad ? bad + ' FALHAS' : 'TUDO OK'); process.exit(bad ? 1 : 0);
-})().catch((e) => { console.error('PAROU:', e); process.exit(2); });
+})().catch((e) => { console.error('PAROU:', e); try { console.error(fs.readFileSync(FC.paths.log, 'utf8').slice(-1500)); } catch (x) {} process.exit(2); });
