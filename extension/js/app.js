@@ -11,7 +11,7 @@
   const sec = function (n) { return (n < 10 ? n.toFixed(1) : String(Math.round(n))).replace('.', ','); };
   const tc = function (t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + s.toFixed(1).replace('.', ',').padStart(4, '0'); };
   const opts = function () { return { words: C.words, cas: C.cas, punc: C.punc, cens: C.cens, mul: C.mul }; };
-  const people = function () { return Object.keys(C.tracks).sort(function (a, b) { return a.slice(1) - b.slice(1); }); };
+  const people = function () { return Object.keys(C.tracks).filter(function (k) { return !C.tracks[k].ask; }).sort(function (a, b) { return a.slice(1) - b.slice(1); }); };
   const who = function (id) { return FC.track(id); };
   let fid = 0; const newId = function () { return Date.now().toString(36) + (fid++).toString(36); };
 
@@ -48,7 +48,7 @@
     const i = P.falas.indexOf(f), k = f.ws.findIndex(T.doubt), w = f.ws[k], b = w && T.bare(w.t);
     return (w ? '<div class="ask"><span>' + (w.s ? 'Não ouvi bem “' + esc(b) + '”. Era “' + esc(w.s) + '”?' : 'Não ouvi bem “' + esc(b) + '”. Confira.') + '</span><div class="r">' + (w.s ? '<button class="btn p" data-a="fix:' + f.id + ':' + k + '">Trocar e lembrar</button>' : '') + '<button class="btn" data-a="okw:' + f.id + ':' + k + '">Está certo</button></div></div>' : '') +
       '<textarea data-t="' + f.id + '" aria-label="Texto da fala">' + esc(T.text(f)) + '</textarea>' +
-      '<div class="r">' + people().filter(function (id) { return who(id).on || f.w === id; }).map(function (id) { return '<button class="chip ' + (f.w === id ? 'on' : '') + '" data-a="who:' + f.id + ':' + id + '">' + esc(who(id).n) + '</button>'; }).join('') + '</div>' +
+      '<div class="r">' + people().concat(who(f.w).ask ? [f.w] : []).filter(function (id) { return who(id).on || f.w === id; }).map(function (id) { return '<button class="chip ' + (f.w === id ? 'on' : '') + '" data-a="who:' + f.id + ':' + id + '">' + esc(who(id).n) + '</button>'; }).join('') + '</div>' +
       '<div class="r"><button class="chip ' + (f.q && C.styles[f.q] ? '' : 'on') + '" data-a="q:' + f.id + ':">Normal</button>' + FC.quick().map(function (q) { return '<button class="chip ' + (f.q === q ? 'on' : '') + '" data-a="q:' + f.id + ':' + q + '"><u style="background:' + C.styles[q].color + '"></u>' + esc(C.styles[q].n) + '</button>'; }).join('') + '</div>' +
       (U.job ? '' : '<div class="r"><button class="btn" data-a="split:' + f.id + '">Dividir</button>' + (i < P.falas.length - 1 ? '<button class="btn" data-a="join:' + f.id + '">Juntar com a próxima</button>' : '') + '<button class="btn" data-a="del:' + f.id + '">Tirar</button></div>');
   }
@@ -144,8 +144,8 @@
     if (looking) return; looking = true; preheat();
     try {
       const s = await FC.timeline.scan(); shot = s;
-      s.tracks.forEach(function (t) { const first = !C.tracks[t.id], k = FC.track(t.id); if (first) { k.n = t.name || k.n; k.ask = 1; } if (t.clips.some(function (c) { return c.guess; })) k.ask = 1; }); FC.saveConfig();
-      if (s.tracks.some(function (t) { return C.tracks[t.id].ask; })) names(); else start(s);
+      s.tracks.forEach(function (t) { const k = FC.track(t.id); if (k.ask && t.name && /^Faixa \d+$/.test(k.n)) k.n = t.name; }); FC.saveConfig();
+      if (s.tracks.some(function (t) { return C.tracks[t.id].ask || t.clips.some(function (c) { return c.guess; }); })) names(); else start(s);
     } catch (e) { FC.log('timeline', why(e)); notice('Não deu para transcrever', big(why(e)) + '.'); } finally { looking = false; }
   }
   const big = function (m) { return m.charAt(0).toUpperCase() + m.slice(1); };
