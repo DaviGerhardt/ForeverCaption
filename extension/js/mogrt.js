@@ -62,13 +62,13 @@
     const x = open(b)[0]; if (!x) return ''; const f = (t, i) => { const v = t - b.readInt32LE(t), o = 4 + i * 2 + 2 > b.readUInt16LE(v) ? 0 : b.readUInt16LE(v + 4 + i * 2); return o ? t + o : 0; }, s = f(x.r, 1), st = s && s + b.readUInt32LE(s), c = st && f(st, 2), t = c && c + b.readUInt32LE(c);
     return '#' + [0, 1, 2].map((i) => { const p = t && f(t, i); return (p ? b[p] : 255).toString(16).padStart(2, '0'); }).join('');
   };
-  // Sobe a legenda `up` da altura da tela, para nao cobrir quem fala ao mesmo tempo. Mexe so na posicao geral do grafico.
+  // Sobe a legenda `up` da altura da tela, para nao cobrir quem fala ao mesmo tempo. Com posicao geral no grafico, mexe so nela;
+  // sem (o Premiere so grava quando a pessoa ja mexeu), sobe o texto e as formas, um por um.
   M.lift = function (xml, up) {
-    const g = /<Param Index="0" ObjectRef="(\d+)"\/>(?:(?!<\/VideoFilterComponent>)[\s\S])*<MatchName>AE\.ADBE Graphic Group<\/MatchName>/.exec(xml); if (!g || !up) return xml;
-    const at = xml.lastIndexOf('<VideoFilterComponent ', g.index + g[0].length), id = /<Param Index="0" ObjectRef="(\d+)"\/>/.exec(xml.slice(at)); if (!id) return xml;
-    return xml.replace(new RegExp('<PointComponentParam ObjectID="' + id[1] + '"[\\s\\S]*?</PointComponentParam>'), (p) => p.replace(/(-?\d+,-?[\d.]+:)(-?[\d.]+)(?=,)/g, (q, a, y) => a + (+y - up)));
+    const C = up ? xml.match(/<VideoFilterComponent [\s\S]*?<\/VideoFilterComponent>/g) || [] : [], g = C.filter((c) => c.includes('<MatchName>AE.ADBE Graphic Group<')), L = g.length ? g : C.filter((c) => /<MatchName>AE\.ADBE (Text|Shape|Capsule|Image)\b/.test(c)), ids = {};
+    L.forEach((c) => (c.match(/<Param Index="\d+" ObjectRef="\d+"/g) || []).forEach((r) => { ids[r.split('"')[3]] = 1; }));
+    let left = L.length; return xml.replace(/<PointComponentParam ObjectID="(\d+)"[\s\S]*?<\/PointComponentParam>/g, (p, id) => (!ids[id] || !/<Name>(Position|Posi\S*)<\/Name>/i.test(p) || left-- <= 0 ? p : p.replace(/(-?\d+,-?[\d.]+:)(-?[\d.]+)(?=,)/g, (q, a, y) => a + (+y - up))));
   };
-
   // altura de uma linha de texto, em parte da tela (0.1 = 10%): tamanho da fonte x escala do grafico
   const lineOf = function (v) {
     let size = 100, scale = 100; try { const b = v.blob, r = 12 + b.readUInt32LE(12), f = (t, i) => { const q = t - b.readInt32LE(t), o = 4 + i * 2 + 2 > b.readUInt16LE(q) ? 0 : b.readUInt16LE(q + 4 + i * 2); return o ? t + o : 0; }, d = f(r, 0), p = d && f(d + b.readUInt32LE(d), 12), z = p ? b.readFloatLE(p) : 100; if (z >= 10 && z <= 600) size = z; } catch (e) {}

@@ -85,6 +85,16 @@
   S.slice = (x, a, b) => x.subarray(Math.max(0, Math.round(a * R)), Math.min(x.length, Math.round(b * R)));
   S.mean = function (e, a, b) { let s = 0, n = 0; for (let i = Math.max(0, Math.floor(a * 100)); i < Math.min(e.length, Math.ceil(b * 100)); i++) { s += Math.pow(10, e[i] / 10); n++; } return n ? 10 * Math.log10(s / n + 1e-10) : -100; };
 
+  // Hora de cada palavra. O Whisper da duas: a comum (a), que adianta ate 1 segundo e sem padrao, e a do dtw (d), que
+  // atrasa sempre um pouco, mais nas palavras compridas. Medido contra um alinhador de fala: descontado o atraso, sobra uns 0,05 segundo.
+  S.late = (t) => Math.min(0.17, 0.045 + 0.016 * String(t).replace(/[^\wÀ-ú]/g, '').length);
+  S.hours = function (ws) {
+    if (!ws.length || ws.some((w) => w.d === undefined || !isFinite(w.d))) return ws; // modelo sem dtw: fica a hora comum
+    ws.forEach((w, i) => { w.a = Math.max(i ? ws[i - 1].a + 0.04 : 0, w.d - S.late(w.t)); });
+    ws.forEach((w, i) => { const n = ws[i + 1], len = 0.14 + 0.065 * w.t.length; w.b = n && n.a - w.a < len + 0.25 ? n.a : w.a + len; });
+    return ws;
+  };
+
   // Encosta a palavra na voz: se depois de um silencio o som sobe perto do inicio marcado, comeca ali;
   // se a voz acabou antes do fim marcado, termina ali.
   S.snap = function (ws, e, thr) {

@@ -159,7 +159,7 @@
         first = false;
       });
     });
-    return out.filter(function (w) { return /[\wÀ-ú]/.test(w.t); }).map(function (w) { return { t: w.t, a: w.a, b: Math.max(w.b, w.a + 0.04), d: w.d, p: +(w._p / w._n).toFixed(3) }; });
+    return S.hours(out.filter(function (w) { return /[\wÀ-ú]/.test(w.t); })).map(function (w) { return { t: w.t, a: w.a, b: Math.max(w.b, w.a + 0.04), p: +(w._p / w._n).toFixed(3) }; });
   }
   // o mesmo trecho repetido varias vezes seguidas e defeito do Whisper, nao fala
   function unloop(ws) {
