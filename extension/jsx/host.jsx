@@ -76,11 +76,11 @@ var FC_MARK = "FC \u00B7 ";
 function fc_mine(c) { try { return String(c.name).indexOf(FC_MARK) === 0; } catch (e) { return false; } }
 function fc_time(ticks) { var t = new Time(); t.ticks = String(Math.round(ticks)); return t; }
 
-// quantas legendas do ForeverCaption ja estao neste trecho
+// quantas legendas do ForeverCaption ja estao neste trecho (a que so encosta na borda e de outro trecho e fica)
 function fc_capOld(from, to) {
     try {
         var seq = app.project.activeSequence, n = 0, i, j, c; if (!seq) return "ERR|Abra uma sequência na timeline primeiro";
-        for (i = 0; i < seq.videoTracks.numTracks; i++) for (j = 0; j < seq.videoTracks[i].clips.numItems; j++) { c = seq.videoTracks[i].clips[j]; if (fc_mine(c) && c.start.seconds < Number(to) && c.end.seconds > Number(from)) n++; }
+        for (i = 0; i < seq.videoTracks.numTracks; i++) for (j = 0; j < seq.videoTracks[i].clips.numItems; j++) { c = seq.videoTracks[i].clips[j]; if (fc_mine(c) && c.start.seconds < Number(to) - 0.01 && c.end.seconds > Number(from) + 0.01) n++; }
         return "OK|" + n;
     } catch (e) { return fc_err(e); }
 }
@@ -88,7 +88,7 @@ function fc_capOld(from, to) {
 function fc_capRemove(from, to) {
     try {
         var seq = app.project.activeSequence, n = 0, i, j, c;
-        for (i = 0; i < seq.videoTracks.numTracks; i++) for (j = seq.videoTracks[i].clips.numItems - 1; j >= 0; j--) { c = seq.videoTracks[i].clips[j]; if (fc_mine(c) && c.start.seconds < Number(to) && c.end.seconds > Number(from)) { c.remove(false, false); n++; } }
+        for (i = 0; i < seq.videoTracks.numTracks; i++) for (j = seq.videoTracks[i].clips.numItems - 1; j >= 0; j--) { c = seq.videoTracks[i].clips[j]; if (fc_mine(c) && c.start.seconds < Number(to) - 0.01 && c.end.seconds > Number(from) + 0.01) { c.remove(false, false); n++; } }
         return "OK|" + n;
     } catch (e) { return fc_err(e); }
 }
@@ -96,7 +96,7 @@ function fc_capRemove(from, to) {
 function fc_capList(from, to) {
     try {
         var seq = app.project.activeSequence, out = [], i, j, c; if (!seq) return "ERR|Abra uma sequência na timeline primeiro";
-        for (i = 0; i < seq.videoTracks.numTracks; i++) for (j = 0; j < seq.videoTracks[i].clips.numItems; j++) { c = seq.videoTracks[i].clips[j]; if (fc_mine(c) && c.start.seconds < Number(to) && c.end.seconds > Number(from)) out.push([i, c.start.seconds, c.end.seconds, encodeURIComponent(c.name)].join("\t")); }
+        for (i = 0; i < seq.videoTracks.numTracks; i++) for (j = 0; j < seq.videoTracks[i].clips.numItems; j++) { c = seq.videoTracks[i].clips[j]; if (fc_mine(c) && c.start.seconds < Number(to) - 0.01 && c.end.seconds > Number(from) + 0.01) out.push([i, c.start.seconds, c.end.seconds, encodeURIComponent(c.name)].join("\t")); }
         return "OK|" + out.join("\n");
     } catch (e) { return fc_err(e); }
 }
