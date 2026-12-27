@@ -15,7 +15,7 @@
   // ---------- templates ----------
   function templates() {
     return walk(path.join(appData, 'Adobe', 'Common', 'Motion Graphics Templates'), '.mogrt', 5, [])
-      .map(function (f) { return { file: f, name: path.basename(f).slice(0, -6) }; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'pt'); });
+      .map(function (f) { let t = 0; try { t = fs.statSync(f).mtimeMs; } catch (e) {} return { file: f, name: path.basename(f).slice(0, -6), t: t }; }).sort(function (a, b) { return b.t - a.t || a.name.localeCompare(b.name, 'pt'); }); // os mais novos primeiro: os da pessoa ficam acima dos que vieram com o Premiere
   }
   // .mogrt e um zip: tira um arquivo de dentro dele, sem mexer no original
   function unzip(file, want) {

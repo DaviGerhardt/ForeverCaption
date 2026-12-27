@@ -65,8 +65,22 @@
     max = max || 27; const cut = [];
     reg.forEach((r) => { let a = r.a; while (r.b - a > max) { let bi = 0, bv = 1e9; for (let i = Math.floor((a + max * 0.6) * 100); i < (a + max) * 100; i++) if (e[i] < bv) { bv = e[i]; bi = i; } cut.push({ a, b: bi / 100 }); a = bi / 100; } cut.push({ a, b: r.b }); });
     const out = [];
-    cut.forEach((r) => { const l = out[out.length - 1]; if (l && r.b - l.a <= max && r.a - l.b < 4) l.b = r.b; else out.push({ a: r.a, b: r.b }); });
+    cut.forEach((r) => { const l = out[out.length - 1]; if (l && r.b - l.a <= max && r.a - l.b < 4) { l.b = r.b; l.r.push(r); } else out.push({ a: r.a, b: r.b, r: [r] }); }); // r = os trechos com voz dentro do pedaco
     return out;
+  };
+  // Tira o silencio comprido do meio do pedaco. O Whisper espalha as palavras pelo silencio e erra a hora delas.
+  // -> { x: som, m: [{ o: onde comeca no som novo, a, b: onde era }] }
+  S.squeeze = function (x, p) {
+    const end = x.length / R, m = []; let o = 0;
+    p.r.forEach((r, i) => { const a = Math.max(0, r.a - 0.25), b = Math.min(end, r.b + 0.3), l = m[m.length - 1]; if (l && a - l.b < 0.15) l.b = b; else m.push({ o: 0, a, b }); });
+    m.forEach((k) => { k.o = o; o += k.b - k.a; }); const y = new Float32Array(Math.ceil(o * R) + 1);
+    m.forEach((k) => { const s = x.subarray(Math.round(k.a * R), Math.min(x.length, Math.round(k.b * R))); y.set(s.subarray(0, y.length - Math.round(k.o * R)), Math.round(k.o * R)); });
+    return { x: y, m };
+  };
+  // hora no som novo -> hora de verdade. Cada palavra fica inteira no trecho onde ela mais esta (w.k).
+  S.unsqueeze = function (ws, m) {
+    ws.forEach((w) => { let k = 0, bv = -1; m.forEach((q, i) => { const v = Math.min(w.b, q.o + q.b - q.a) - Math.max(w.a, q.o); if (v > bv) { bv = v; k = i; } }); const q = m[k], d = q.a - q.o; w.k = k; w.a = Math.max(q.a, Math.min(q.b - 0.04, w.a + d)); w.b = Math.max(w.a + 0.04, Math.min(q.b, w.b + d)); });
+    return ws;
   };
   S.slice = (x, a, b) => x.subarray(Math.max(0, Math.round(a * R)), Math.min(x.length, Math.round(b * R)));
   S.mean = function (e, a, b) { let s = 0, n = 0; for (let i = Math.max(0, Math.floor(a * 100)); i < Math.min(e.length, Math.ceil(b * 100)); i++) { s += Math.pow(10, e[i] / 10); n++; } return n ? 10 * Math.log10(s / n + 1e-10) : -100; };

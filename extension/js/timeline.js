@@ -2,7 +2,7 @@
 // Ponte com a timeline. Le o som direto dos arquivos que estao nela; nada e exportado nem alterado.
 //   scan()       -> { from, to, tracks: [{ id, name, clips }] }   rapido, sem abrir o som
 //   capture(s)   -> { tracks: [{ id, pcm, t0 }], from, to }
-//   apply(captions, styles) entra depois dos testes no Premiere: ate la `ready` fica falso
+//   por as legendas na timeline: apply.js
 (function () {
   'use strict';
   const FC = window.FC, S = window.FC_SOUND, M = window.FC_MP4, { fs, path } = FC.node, R = S.RATE;
@@ -34,13 +34,13 @@
     if (!fs.existsSync(file)) throw new Error('não achei o arquivo “' + base(file) + '”');
     const m = M.open(file); if (m && !m.audio.length) throw new Error('“' + base(file) + '” não tem som'); return m;
   }
-  async function scan() {
-    const r = await FC.host('fc_scan'); if (!r.ok) throw new Error(r.error);
+  async function scan(only) { // only = [inicio, fim]: aquele trecho, sem olhar a selecao
+    const r = await FC.host('fc_scan', only || []); if (!r.ok) throw new Error(r.error);
     const s = parse(r.value); if (s.to - s.from > MAX) throw new Error('o trecho tem mais de 1 hora, escolha um menor');
     if (!s.clips.some(function (c) { return c.use; })) throw new Error(s.none ? 'esse trecho é uma sequência dentro de outra, abra a de dentro para transcrever' : 'não tem som nesse trecho');
     assign(s.clips, function (f) { try { const m = sounds(f); return m ? m.audio.length : 1; } catch (e) { return 1; } }, function (tr, n) { const k = FC.config.tracks['A' + tr]; return k && k.snd ? k.snd[n] : undefined; });
     const T = {}; s.clips.forEach(function (c) { if (!c.use) return; const id = 'A' + c.tr; (T[id] = T[id] || { id: id, name: /^(audio|áudio|faixa)\s*\d*$/i.test(c.name.trim()) ? '' : c.name.trim(), clips: [] }).clips.push(c); });
-    FC.log('timeline', s.mode, (s.to - s.from).toFixed(1) + ' s', s.clips.map(function (c) { return 'A' + c.tr + (c.use ? '' : '(fora)') + '=som ' + (c.st + 1) + '/' + c.n + (c.guess ? '?' : ''); }).slice(0, 12).join(' '));
+    if (!only) FC.log('timeline', s.mode, (s.to - s.from).toFixed(1) + ' s', s.clips.map(function (c) { return 'A' + c.tr + (c.use ? '' : '(fora)') + '=som ' + (c.st + 1) + '/' + c.n + (c.guess ? '?' : ''); }).slice(0, 12).join(' '));
     return { from: s.from, to: s.to, none: s.none, tracks: Object.keys(T).map(function (k) { return T[k]; }).sort(function (a, b) { return a.id.slice(1) - b.id.slice(1); }) };
   }
 
@@ -95,8 +95,24 @@
     const e = S.energy(x), n = Math.min(400, e.length); let sum = 0, best = -1e9, at = 0; const lin = e.map(function (v) { return Math.max(v, -60); });
     for (let k = 0; k < lin.length; k++) { sum += lin[k]; if (k >= n) sum -= lin[k - n]; if (k >= n - 1 && sum > best) { best = sum; at = k - n + 1; } }
     const y = x.slice(at * R / 100, (at + n) * R / 100); if (!y.length) return done();
+    await sing(y, done);
+  }
+  async function sing(y, done) {
     cx = cx || new (window.AudioContext || window.webkitAudioContext)(); const b = cx.createBuffer(1, y.length, R); b.copyToChannel(y, 0); if (cx.state === 'suspended') await cx.resume();
     node = cx.createBufferSource(); node.buffer = b; node.connect(cx.destination); node.onended = function () { node = null; done(); }; node.start();
   }
-  FC.timeline = { ready: false, scan: scan, capture: capture, listen: listen, hush: hush, assign: assign, parse: parse, seek: function (t) { return FC.host('fc_seek', [t]); } };
+  // toca a fala (de a ate b da timeline) aqui no painel. id = faixa dela; sem saber qual e, toca todas
+  let pl = null;
+  function halt() { const p = pl; if (!p) return; pl = null; cancelAnimationFrame(p.t); hush(); p.done(); }
+  async function play(a, b, id, done, onAt) {
+    halt(); hush(); const p = pl = { t: 0, done: done };
+    try {
+      const s = await scan([a, b]); if (pl !== p) return; const T = s.tracks.filter(function (t) { return t.id === id; }), on = T.length ? T : s.tracks.filter(function (t) { const k = FC.config.tracks[t.id]; return !k || k.on; });
+      const c = await capture({ from: a, to: b, tracks: on }); if (pl !== p) return; const y = new Float32Array(Math.round((b - a) * R)); let top = 0;
+      c.tracks.forEach(function (t) { for (let k = 0; k < y.length; k++) y[k] += t.pcm[k] || 0; }); y.forEach(function (v) { top = Math.max(top, Math.abs(v)); }); if (top < 0.001) throw new Error('não tem som nesse trecho da timeline');
+      const g = Math.min(4, 0.8 / top), n = Math.min(160, y.length); for (let k = 0; k < y.length; k++) y[k] *= g; for (let k = 0; k < n; k++) { y[k] *= k / n; y[y.length - 1 - k] *= k / n; } // fala baixinha sobe um pouco, e as pontas nao estalam
+      await sing(y, halt); if (pl !== p) { hush(); return; } const t0 = cx.currentTime; (function tick() { if (pl !== p) return; if (onAt) onAt(a + cx.currentTime - t0); p.t = requestAnimationFrame(tick); })();
+    } catch (e) { if (pl !== p) return; halt(); throw e; }
+  }
+  FC.timeline = { ready: false, play: play, halt: halt, scan: scan, capture: capture, listen: listen, hush: hush, assign: assign, parse: parse, seek: function (t) { return FC.host('fc_seek', [t]); } };
 })();

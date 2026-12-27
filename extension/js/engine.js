@@ -10,7 +10,6 @@
   const HUB = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/';
   const MODELS = {
     preciso: { file: 'ggml-large-v3-turbo-q5_0.bin', mb: 547, sha1: 'e050f7970618a659205450ad97eb95a18d69c9ee' },
-    maximo: { file: 'ggml-large-v3-q5_0.bin', mb: 1031, sha1: 'e6e2ed78495d403bef4b7cff42ef4aaadcfea8de' },
     leve: { file: 'ggml-small-q5_1.bin', mb: 181, sha1: '6fe57ddcfdd1c6b07cdcc73aaf620810ce5fc771' },
   };
   Object.keys(MODELS).forEach(function (k) { MODELS[k].url = HUB + MODELS[k].file; });
@@ -65,10 +64,11 @@
 
   // ---------- ligar e desligar ----------
   let sv = null; // { p, port, key, ready:Promise, gpu, model }
-  let idle = 0, bye = 0, cpuOnly = false;
+  let idle = 0, cpuOnly = false, fails = 0, failAt = 0, old = null; // old = motor que ainda esta fechando
+  const toCpu = function (why) { cpuOnly = true; fails++; failAt = Date.now(); FC.log('placa falhou, usando o processador', String(fails), why || ''); };
   const IDLE = 5 * 60 * 1000;
   const listeners = []; const emit = function () { listeners.forEach(function (f) { f(state()); }); };
-  const state = function () { return { on: !!sv, ready: !!sv && !!sv.ok, gpu: sv ? sv.gpu : '', has: has(), loading: !!dl }; };
+  const state = function () { return { on: !!sv, ready: !!sv && !!sv.ok, gpu: sv ? sv.gpu : '', cpu: cpuOnly, has: has(), loading: !!dl }; };
 
   function binary() {
     if (proc.env.FC_MOTOR) return proc.env.FC_MOTOR; // so para testes
@@ -83,6 +83,7 @@
     const bin = binary(); if (!fs.existsSync(bin)) throw new Error('o motor não está instalado, instale o ForeverCaption de novo');
     const key = crypto.randomBytes(12).toString('hex'), me = sv = { model: m.file, key: key, ok: false, gpu: '', port: 0, err: '' };
     me.ready = (async function () {
+      if (old) await Promise.race([old, FC.sleep(4000)]); // o anterior ainda segura a memoria da placa
       me.port = await freePort(); if (sv !== me) throw new Error('cancelado');
       const cores = FC.node.os.cpus().length, th = Math.max(2, Math.min(8, Math.floor(cores / 2)));
       const a = ['-m', fileOf(m), '--host', '127.0.0.1', '--port', String(me.port), '--request-path', '/' + key, '-t', String(th), '-l', 'pt'];
@@ -93,12 +94,13 @@
       p.on('error', function (e) { me.err = e.message; me.dead = true; }); p.on('exit', function (c) { me.dead = true; me.err = me.err || 'fechou (' + c + ')'; if (sv === me) { sv = null; if (me.ok) FC.log('motor fechou', String(c), tail.slice(-400)); emit(); } });
       const t0 = Date.now();
       for (;;) {
+        if (sv !== me) { p.kill(); throw new Error('cancelado'); } // trocaram de modelo no meio: nao e defeito da placa
         if (me.dead) { FC.log('motor nao abriu', me.err, tail.slice(-800)); throw new Error('o motor não abriu'); }
         if (Date.now() - t0 > 90000) { p.kill(); throw new Error('o motor demorou demais para abrir'); }
         const r = await get(me, '/health').catch(function () { return 0; }); if (r === 200) break;
         await FC.sleep(60);
       }
-      await infer(me, new Float32Array(16000), '').p; // aquece a placa: a primeira transcricao ja sai rapida
+      try { await infer(me, new Float32Array(16000), '').p; } catch (e) { if (sv !== me) throw new Error('cancelado'); throw new Error('o motor não abriu'); } // aquece a placa: a primeira transcricao ja sai rapida
       me.ok = true; if (!me.gpu) me.gpu = 'processador'; FC.log('motor pronto em ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s', me.gpu, m.file); emit();
       return me;
     })();
@@ -106,12 +108,13 @@
     emit(); return me.ready;
   }
   function touch() { clearTimeout(idle); idle = setTimeout(function () { if (!busy) stop(); }, IDLE); }
-  function stop() { clearTimeout(idle); const m = sv; sv = null; if (m && m.p) { try { m.p.stdin.end(); m.p.kill(); } catch (e) {} } emit(); }
+  function stop() { clearTimeout(idle); const m = sv; sv = null; if (m && m.p && !m.dead) { const q = old = new Promise(function (ok) { m.p.once('exit', ok); }); q.then(function () { if (old === q) old = null; }); try { m.p.stdin.end(); m.p.kill(); } catch (e) {} } emit(); }
   // deixa pronto. Se a placa de video nao aguentar, tenta de novo so com o processador.
   async function warm() {
-    touch(); if (sv && sv.model === model().file) return sv.ready;
+    touch(); if (cpuOnly && !busy && fails < 3 && Date.now() - failAt > 45000 && !(sv && !sv.ok)) { cpuOnly = false; if (sv) stop(); } // a falha pode ter sido passageira: tenta a placa de novo
+    if (sv && sv.model === model().file) return sv.ready;
     if (sv) stop();
-    try { return await boot(); } catch (e) { if (cpuOnly || e.message === 'cancelado' || !/motor não abriu|demorou/.test(e.message)) throw e; cpuOnly = true; FC.log('tentando so com o processador'); return boot(); }
+    try { return await boot(); } catch (e) { if (cpuOnly || e.message === 'cancelado' || !/motor não abriu|demorou/.test(e.message)) throw e; await FC.sleep(1200); if (sv) return sv.ready; try { return await boot(); } catch (e2) { if (e2.message === 'cancelado') throw e2; toCpu(e2.message); return boot(); } }
   }
   window.addEventListener('beforeunload', stop);
 
@@ -168,6 +171,34 @@
     return ws;
   }
 
+  // Uma frase corrida que ficou partida por um silencio: ouve cada lado sozinho para saber onde as palavras estao de verdade.
+  // (um riso curto, silencio e a frase: o Whisper poe o comeco da frase em cima do riso)
+  const close = function (a, b) { return a === b || (Math.min(a.length, b.length) > 2 && T.lev(a, b) <= Math.max(a.length, b.length) * 0.35); }; // "mano" e "man"
+  async function mend(ws, m, hear) {
+    const key = function (w) { return T.norm(w.t); }, alike = function (A, B) { let n = 0; A.forEach(function (w, i) { if (B[i] && close(key(w), key(B[i]))) n++; }); return n; };
+    for (let i = 1, left = 5; i < ws.length && left > 0; i++) {
+      const L = ws[i - 1], F = ws[i]; if (L.k === F.k || F.a - L.b < 0.55 || /[.!?…]["'”)]?$/.test(L.t)) continue; left--;
+      const A = ws.filter(function (w) { return w.k === L.k; }), B = ws.filter(function (w) { return w.k === F.k; });
+      const W2 = await hear(m[F.k]); let n = Math.min(A.length, W2.length - 1, 8);
+      for (; n > 0; n--) if (alike(A.slice(-n), W2) >= Math.max(1, n * 0.6) && alike(B.slice(0, 3), W2.slice(n)) >= Math.min(B.length, 2)) break;
+      if (n > 0) { A.slice(-n).concat(B).forEach(function (w, j) { const t = W2[j]; w.k = F.k; if (j < n || (t && key(t) === key(w))) { w.a = t.a; w.b = t.b; } }); order(ws); FC.log('frase partida', 'comeco devolvido', String(n)); continue; }
+      const W1 = await hear(m[L.k]), x = W1.length - A.length; n = Math.min(B.length, x, 8); if (alike(A.slice(-3), W1.slice(Math.max(0, A.length - 3))) < Math.min(A.length, 2)) continue;
+      for (; n > 0; n--) if (alike(B.slice(0, n), W1.slice(A.length)) >= Math.max(1, n * 0.6)) break;
+      if (n > 0) { A.concat(B.slice(0, n)).forEach(function (w, j) { const t = W1[j]; w.k = L.k; w.a = t.a; w.b = t.b; }); order(ws); FC.log('frase partida', 'fim devolvido', String(n)); }
+    }
+    return ws;
+  }
+  // Frase curta e solta, com alguma palavra incerta: ouve de novo, sozinha e sem dica. Se sair outra coisa, ele nao entendeu: marca (w.x) em vez de fingir certeza.
+  async function again(ws, m, hear) {
+    let left = 6; for (let k = 0; k < m.length && left > 0; k++) {
+      const L = ws.filter(function (w) { return w.k === k; }); if (!L.length || L.length > 6 || m[k].b - m[k].a > 2.8 || !L.some(function (w) { return w.p < 0.6; })) continue; left--;
+      const R = await hear(m[k], ''); let n = 0; L.forEach(function (w) { if (R.some(function (x) { return close(T.norm(x.t), T.norm(w.t)); })) n++; });
+      if (n < L.length * 0.5) { L.forEach(function (w) { w.x = 1; }); FC.log('frase incerta', L.map(function (w) { return w.t; }).join(' '), '|', R.map(function (w) { return w.t; }).join(' ')); }
+    }
+    return ws;
+  }
+  const order = function (ws) { for (let i = 1; i < ws.length; i++) { if (ws[i].a < ws[i - 1].a) ws[i].a = ws[i - 1].a; if (ws[i - 1].b > ws[i].a) ws[i - 1].b = Math.max(ws[i - 1].a + 0.04, ws[i].a); if (ws[i].b < ws[i].a + 0.04) ws[i].b = ws[i].a + 0.04; } };
+
   // ---------- transcrever ----------
   // job = { tracks: [{ id, pcm (16 kHz mono), t0 }], from, to, glossary }
   //   t0 = segundo da timeline onde o pcm comeca; so vira legenda o que esta entre from e to.
@@ -180,19 +211,21 @@
       const t0 = Date.now(), prompt = T.prompt(job.glossary), Q = [], sound = {};
       job.tracks.forEach(function (tr) {
         const e = S.energy(tr.pcm), lv = S.levels(e); sound[tr.id] = { e: e, lv: lv };
-        S.pieces(S.regions(e, lv), e).forEach(function (r) { const a = Math.max(0, r.a - 0.25), b = Math.min(tr.pcm.length / S.RATE, r.b + 0.3); if (tr.t0 + b > job.from && tr.t0 + a < job.to) Q.push({ tr: tr, a: a, b: b }); });
+        S.pieces(S.regions(e, lv), e).forEach(function (r) { const a = Math.max(0, r.a - 0.25), b = Math.min(tr.pcm.length / S.RATE, r.b + 0.3); if (tr.t0 + b > job.from && tr.t0 + a < job.to) Q.push({ tr: tr, a: a, b: b, r: r.r }); });
       });
       Q.sort(function (x, y) { return x.tr.t0 + x.a - y.tr.t0 - y.a; });
       const total = Q.reduce(function (s, q) { return s + q.b - q.a + 3; }, 0) || 1; let doneS = 0, all = [];
       let m = await warm(); halt();
       for (let i = 0; i < Q.length; i++) {
-        const q = Q[i], snd = sound[q.tr.id]; let j;
+        const q = Q[i], snd = sound[q.tr.id], sq = S.squeeze(q.tr.pcm, q); let j;
         for (let tries = 0; ; tries++) {
-          me.cur = infer(m, S.slice(q.tr.pcm, q.a, q.b), prompt);
-          try { j = await me.cur.p; break; } catch (e) { halt(); if (tries >= 1) throw e; FC.log('motor caiu no meio, abrindo de novo', e.message); if (tries === 0 && !cpuOnly && m.gpu !== 'processador') cpuOnly = true; stop(); m = await warm(); halt(); }
+          me.cur = infer(m, sq.x, prompt);
+          try { j = await me.cur.p; break; } catch (e) { halt(); if (tries >= 1) throw e; FC.log('motor caiu no meio, abrindo de novo', e.message); if (tries === 0 && !cpuOnly && m.gpu !== 'processador') toCpu(e.message); stop(); m = await warm(); halt(); }
         }
         halt(); touch();
-        let ws = S.snap(unloop(toWords(j, q.a)), snd.e, snd.lv.thr).map(function (w) { w.a = +(w.a + q.tr.t0).toFixed(3); w.b = +(w.b + q.tr.t0).toFixed(3); return w; });
+        const hear = async function (k, hint) { me.cur = infer(m, S.slice(q.tr.pcm, k.a, k.b), hint === undefined ? prompt : hint); const r = await me.cur.p; halt(); return unloop(toWords(r, k.a)); };
+        let ws = S.unsqueeze(unloop(toWords(j, 0)), sq.m); try { ws = await again(await mend(ws, sq.m, hear), sq.m, hear); } catch (e) { halt(); FC.log('frase partida', e.message); }
+        ws = S.snap(ws, snd.e, snd.lv.thr).map(function (w) { delete w.k; w.a = +(w.a + q.tr.t0).toFixed(3); w.b = +(w.b + q.tr.t0).toFixed(3); return w; });
         ws = ws.filter(function (w) { const c = (w.a + w.b) / 2; return c >= job.from && c <= job.to; });
         ws.forEach(function (w) { w.a = Math.max(w.a, job.from); w.b = Math.min(w.b, job.to); });
         ws = T.correct(ws, job.glossary);
@@ -207,5 +240,5 @@
     return { p: p, stop: function () { me.stop = true; if (me.cur) me.cur.stop(); } };
   }
 
-  FC.engine = { MODELS: MODELS, model: model, has: has, download: download, stopDownload: stopDownload, warm: warm, stop: stop, touch: touch, state: state, transcribe: transcribe, on: function (f) { listeners.push(f); }, toWords: toWords, unloop: unloop, get busy() { return !!busy; } };
+  FC.engine = { MODELS: MODELS, model: model, has: has, download: download, stopDownload: stopDownload, warm: warm, stop: stop, touch: touch, state: state, transcribe: transcribe, on: function (f) { listeners.push(f); }, toWords: toWords, mend: mend, again: again, unloop: unloop, get busy() { return !!busy; } };
 })();

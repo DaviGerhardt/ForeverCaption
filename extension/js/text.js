@@ -57,6 +57,7 @@
 
   // "um v tres", "1 vs 3", "1vs3" -> 1v3. "um contra tres" e "2x1" ficam como foram ditos.
   const NUM = { um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, one: 1, two: 2, three: 3, four: 4, five: 5, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
+  T.lev = lev;
   T.versus = function (ws) {
     const out = [];
     for (let i = 0; i < ws.length; i++) {
@@ -97,6 +98,7 @@
     for (let i = 0; i < out.length; i++) for (const c of g.context) { // "nao tem resto", "50 atira no peito", "a movie dela"
       const w = out[i], pv = out[i - 1], nx = out[i + 1]; if (norm(w.t) !== c.word || w.s || g.learned[c.word]) continue;
       if (c.before && !(pv && c.before.test(norm(pv.t)) && (c.comma || !END.test(pv.t)))) continue;
+      if (c.not && nx && !END.test(w.t) && nx.a - w.b < 0.4 && c.not.test(norm(nx.t))) continue; // "pirou de vez", "pirou na batatinha"
       if (c.after && !(nx && c.after.test(norm(nx.t)) && !END.test(w.t))) continue;
       if (c.end && nx && !END.test(w.t) && nx.a - w.b <= 0.35 && norm(nx.t) !== 'não') continue;
       if (c.ask) w.s = c.to; else { if (c.comma) pv.t = pv.t.replace(/,$/, ''); w.t = wear(w.t, c.to); w.p = Math.max(w.p, 0.8); }
@@ -108,7 +110,8 @@
     }
     return out;
   };
-  T.doubt = (w) => !!w && !w.ok && (!!w.s || (w.p < LOW && bare(w.t).length > 1));
+  T.lost = (f) => f.ws.every((w) => w.x && !w.ok); // a fala inteira ficou incerta
+  T.doubt = (w) => !!w && !w.ok && (!!w.s || !!w.x || (w.p < LOW && bare(w.t).length > 1));
 
   // ---------- muletas, palavrao e letras ----------
   const FILL = /^(é+|e{2,}|ã+|ãh+|ahn+|ah+n|hum+|hm+|uhum|é+h+|eh+)$/i;
@@ -142,13 +145,16 @@
   // ---------- palavras -> falas ----------
   // corta na pausa, na troca de assunto e quando a fala fica comprida demais
   T.toFalas = function (ws, track, o) {
-    o = Object.assign({ gap: 0.55, soft: 0.18, max: 6.5, words: 14 }, o); const out = []; let c = [];
-    const push = () => { if (c.length) out.push({ w: track, a: c[0].a, b: c[c.length - 1].b, ws: c, q: '' }); c = []; };
+    o = Object.assign({ gap: 0.55, long: 0.9, soft: 0.18, max: 6.5, words: 14 }, o); const out = []; let c = [];
+    const end = (t) => /[.!?…]["'”)]?$/.test(t), push = () => { if (c.length) out.push({ w: track, a: c[0].a, b: c[c.length - 1].b, ws: c, q: '' }); c = []; };
+    // comprida demais: corta na virgula ou na maior folga da segunda metade, e o resto segue junto (nada de sobrar "cara?" sozinho)
+    const trim = () => { let at = 0, best = -1; for (let i = Math.max(2, Math.floor(c.length * 0.4)); i < c.length; i++) { const s = c[i].a - c[i - 1].b + (/,$/.test(c[i - 1].t) ? 0.3 : 0) + i / c.length * 0.12 - (c.length - i < 3 ? 0.15 : 0); if (s > best) { best = s; at = i; } } const rest = at ? c.slice(at) : []; if (at) c = c.slice(0, at); push(); c = rest; };
     ws.forEach((w) => {
       const l = c[c.length - 1];
       if (l) {
-        const gap = w.a - l.b, stop = /[.!?…]["'”)]?$/.test(l.t);
-        if (gap >= o.gap || (stop && gap >= o.soft) || (stop && c.length >= 6) || w.b - c[0].a > o.max || (c.length >= o.words && (/,$/.test(l.t) || gap > 0.08)) || c.length >= o.words + 6) push();
+        const gap = w.a - l.b, stop = end(l.t);
+        if (gap >= (stop || /,$/.test(l.t) ? o.gap : o.long) || (stop && gap >= o.soft) || (stop && c.length >= 6)) push(); // no meio da frase a pausa precisa ser maior
+        else if (c.length >= o.words && (/,$/.test(l.t) || gap > 0.08)) push(); else if (w.b - c[0].a > o.max || c.length >= o.words + 6) trim();
       }
       c.push(w);
     });
@@ -181,8 +187,8 @@
   };
   const span = (f) => { f.a = f.ws[0].a; f.b = f.ws[f.ws.length - 1].b; return f; };
   T.edit = (f, text) => { const ws = T.retime(f, text); if (ws.length) f.ws = ws; return f; };
-  T.split = function (f) { // na maior pausa perto do meio
-    const n = f.ws.length; if (n < 2) return [f];
+  T.split = function (f, k) { // antes da palavra k, ou na maior pausa perto do meio
+    const n = f.ws.length; if (n < 2) return [f]; if (k > 0 && k < n) return [span(Object.assign({}, f, { ws: f.ws.slice(0, k) })), span(Object.assign({}, f, { ws: f.ws.slice(k) }))];
     let at = Math.ceil(n / 2), best = -1;
     for (let i = 1; i < n; i++) { const gap = f.ws[i].a - f.ws[i - 1].b + (/[.,!?…]$/.test(f.ws[i - 1].t) ? 0.25 : 0), mid = 1 - Math.abs(i - n / 2) / n; const s = gap * 2 + mid * 0.6; if (s > best) { best = s; at = i; } }
     return [span(Object.assign({}, f, { ws: f.ws.slice(0, at) })), span(Object.assign({}, f, { ws: f.ws.slice(at) }))];

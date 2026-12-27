@@ -20,6 +20,7 @@
   const defaults = {
     model: 'preciso', keep: 1, direct: 1, words: 3, cas: 0, punc: 0, mul: 0, cens: 0, vert: 0,
     tracks: {},   // { A1: { n: nome, on: 1 } }
+    tpl: '',      // template padrao
     folks: {},    // { EU: a pessoa que usa, P...: outras vozes } { n: nome, auto: 1 = nome que ele deu }
     styles: null, // { A1: estilo da pessoa, q...: estilo rapido }
   };
@@ -27,6 +28,8 @@
   c.tracks = obj(c.tracks);
   if (!c.tl) c.tracks = {}; // nomes da versao de teste, que eram de arquivos e nao de faixas
   if (c.tl !== 3) { Object.keys(c.tracks).forEach(function (k) { c.tracks[k].ask = 1; }); c.tl = 3; } // antes nao existia "Sou eu" nem "Varias pessoas": pergunta uma vez, com os nomes ja preenchidos
+  if (!c.ap) { c.direct = 0; c.ap = 1; } // legenda na timeline e nova: a pessoa liga o "Aplicar direto" depois de ver funcionando
+  if (c.model !== 'leve') c.model = 'preciso'; // o "Maximo" saiu: errava mais e era mais lento
   c.folks = obj(c.folks);
   if (!c.styles) c.styles = { qgrito: FC.style('Grito', { size: 78, color: '#ff4d4d', stroke: 35, label: 'Rose', fx: [fx('pop', 1), fx('wave', 0), fx('trem', 1, [90, 85])] }), qdeboche: FC.style('Deboche', { color: '#ffe03d', size: 50, label: 'Yellow', fx: [fx('pop', 0), fx('wave', 1), fx('trem', 0)] }) };
   let t = 0;

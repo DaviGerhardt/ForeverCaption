@@ -14,7 +14,7 @@
   const tracks = function () { return Object.keys(C.tracks).filter(function (k) { return !C.tracks[k].ask; }).sort(function (a, b) { return a.slice(1) - b.slice(1); }); };
   const who = function (id) { return FC.person(id); };
   // on da faixa: 0 ignorar, 1 uma pessoa, 2 quem usa o plugin, 3 varias pessoas
-  const people = function () { return (C.folks.EU ? ['EU'] : []).concat(tracks().filter(function (id) { return C.tracks[id].on === 1; }), Object.keys(C.folks).filter(function (k) { return k !== 'EU'; })); };
+  const people = function () { return (C.folks.EU && (tracks().some(function (id) { return C.tracks[id].on > 1; }) || P.falas.some(function (f) { return f.w === 'EU'; })) ? ['EU'] : []).concat(tracks().filter(function (id) { return C.tracks[id].on === 1; }), Object.keys(C.folks).filter(function (k) { return k !== 'EU'; })); };
   let fid = 0; const newId = function () { return Date.now().toString(36) + (fid++).toString(36); };
 
   // ---------- pecas ----------
@@ -36,7 +36,7 @@
   }
   function v0() {
     const L = tracks(), F = Object.keys(C.folks).filter(function (k) { return k !== 'EU'; }), d = U.last;
-    return getCard() + '<div>' + goBtn() + (FC.timeline.ready ? '<div style="margin-top:8px">' + sw('flip:direct', C.direct, 'Aplicar direto', 'A legenda já entra na timeline com o seu estilo') + '</div>' : '<p class="note">Selecione um clipe ou marque I e O na timeline. Por enquanto ele para nas Falas: pôr a legenda na timeline é a próxima parte.</p>') + '</div>' +
+    return getCard() + '<div>' + goBtn() + (d || U.job ? '' : '<p class="note">Selecione um clipe ou marque I e O na timeline.</p>') + (FC.timeline.ready ? '<div style="margin-top:8px">' + sw('flip:direct', C.direct, 'Aplicar direto', 'A legenda já entra na timeline com o seu template') + '</div>' : '') + '</div>' +
       (d && !U.job ? '<div class="done"><span>' + d.n + (d.n === 1 ? ' fala' : ' falas') + ' em ' + sec(d.sec) + ' segundos</span>' + (d.n ? '<button class="btn" data-a="tab:1">Revisar</button>' : '') + '</div>' : '') +
       (L.length ? '<div><h2>Quem fala em cada faixa</h2>' + L.map(function (id) { return trk(id); }).join('') + '</div>' : '') +
       (F.length ? '<div><h2>Vozes que ele conhece</h2>' + F.map(function (id) { const p = who(id); return '<div class="trk vz"><u style="background:' + C.styles[id].color + '"></u><input data-n="' + id + '" value="' + esc(p.n) + '" maxlength="24" aria-label="Nome da pessoa"><button class="ic" data-a="bye:' + id + '" title="Esquecer essa voz" aria-label="Esquecer ' + esc(who(id).n) + '">×</button></div>'; }).join('') + '<p class="note">Saiu a mesma pessoa duas vezes? Dê o mesmo nome às duas e ele junta.</p></div>' : '') +
@@ -44,22 +44,26 @@
   }
 
   // ---------- Falas ----------
+  const PLAY = '<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 1.500v11l9-5.500z"/></svg>', STOP = '<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="2" width="10" height="10" rx="2"/></svg>';
   const shown = function (f) { return C.mul ? T.clean(f.ws) : f.ws; };
-  const line = function (f) { const o = opts(); return shown(f).map(function (w) { const t = T.show(w.t, o); return !t ? '' : T.doubt(w) ? '<span class="dv">' + esc(t) + '</span>' : esc(t); }).filter(Boolean).join(' ') || '<span style="color:var(--faint)">só muletas</span>'; };
+  const line = function (f) { const o = opts(); return shown(f).map(function (w) { const t = T.show(w.t, o); return !t ? '' : '<span class="w' + (T.doubt(w) ? ' dv' : '') + '" data-at="' + w.a.toFixed(2) + '">' + esc(t) + '</span>'; }).filter(Boolean).join(' ') || '<span style="color:var(--faint)">só muletas</span>'; };
   const headOf = function (f) { const q = f.q && C.styles[f.q]; return '<div><b style="color:' + LABEL[C.styles[f.w].label] + '">' + esc(who(f.w).n) + (f.wd ? ' ?' : '') + '</b>' + tc(f.a) + (q ? '<s>' + esc(q.n) + '</s>' : '') + '</div><p>' + line(f) + '</p>'; };
+  const PLAIN = function () { return { cas: C.cas, punc: C.punc, cens: 0 }; }, shownText = function (f) { return f.ws.map(function (w) { return T.show(w.t, PLAIN()) || w.t; }).join(' '); };
+  const opt = function (v, t, on) { return '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>'; };
+  const DOTS = '<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="3.500" cy="9" r="1.700"/><circle cx="9" cy="9" r="1.700"/><circle cx="14.500" cy="9" r="1.700"/></svg>';
+  // aberta: o texto, quem falou, o estilo e o "..." com o resto
   function inside(f) {
-    const i = P.falas.indexOf(f), k = f.ws.findIndex(T.doubt), w = f.ws[k], b = w && T.bare(w.t);
-    return (w ? '<div class="ask"><span>' + (w.s ? 'Não ouvi bem “' + esc(b) + '”. Era “' + esc(w.s) + '”?' : 'Não ouvi bem “' + esc(b) + '”. Confira.') + '</span><div class="r">' + (w.s ? '<button class="btn p" data-a="fix:' + f.id + ':' + k + '">Trocar e lembrar</button>' : '') + '<button class="btn" data-a="okw:' + f.id + ':' + k + '">Está certo</button></div></div>' : '') +
-      '<textarea data-t="' + f.id + '" aria-label="Texto da fala">' + esc(T.text(f)) + '</textarea>' +
-      (f.wd ? '<p class="note">Não tenho certeza de quem falou. Escolha o nome certo e eu aprendo a voz.</p>' : '') +
-      '<div class="r">' + people().concat(people().indexOf(f.w) < 0 ? [f.w] : []).map(function (id) { return '<button class="chip ' + (f.w === id ? 'on' : '') + '" data-a="who:' + f.id + ':' + id + '">' + esc(who(id).n) + '</button>'; }).join('') + '<button class="chip" data-a="newp:' + f.id + '">+ Pessoa</button></div>' +
-      (f.w[0] === 'P' ? '<input class="name" data-n="' + f.w + '" value="' + esc(who(f.w).n) + '" maxlength="24" aria-label="Nome de quem falou" placeholder="Quem é?">' : '') +
-      '<div class="r"><button class="chip ' + (f.q && C.styles[f.q] ? '' : 'on') + '" data-a="q:' + f.id + ':">Normal</button>' + FC.quick().map(function (q) { return '<button class="chip ' + (f.q === q ? 'on' : '') + '" data-a="q:' + f.id + ':' + q + '"><u style="background:' + C.styles[q].color + '"></u>' + esc(C.styles[q].n) + '</button>'; }).join('') + '</div>' +
-      (U.job ? '' : '<div class="r"><button class="btn" data-a="split:' + f.id + '">Dividir</button>' + (i < P.falas.length - 1 ? '<button class="btn" data-a="join:' + f.id + '">Juntar com a próxima</button>' : '') + '<button class="btn" data-a="del:' + f.id + '">Tirar</button></div>');
+    const k = f.ws.findIndex(T.doubt), w = f.ws[k], b = w && T.show(T.bare(w.t), PLAIN()), pp = people().concat(people().indexOf(f.w) < 0 ? [f.w] : []), fk = C.folks[f.w], new1 = f.w[0] === 'P' && fk && fk.auto;
+    return '<textarea data-t="' + f.id + '" rows="1" aria-label="Texto da fala" spellcheck="false">' + esc(shownText(f)) + '</textarea>' +
+      (T.lost(f) ? '<div class="ask"><span>Não entendi bem. Ouça e confira.</span><button class="btn p" data-a="play:' + f.id + '">Ouvir</button><button class="btn" data-a="okf:' + f.id + '">Está certo</button></div>' : w ? '<div class="ask"><span>' + (w.s ? '“' + esc(b) + '” ou “' + esc(w.s) + '”?' : '“' + esc(b) + '” está certo?') + '</span>' + (w.s ? '<button class="btn" data-a="okw:' + f.id + ':' + k + '">' + esc(b) + '</button><button class="btn p" data-a="fix:' + f.id + ':' + k + '">' + esc(w.s) + '</button>' : '<button class="btn" data-a="okw:' + f.id + ':' + k + '">Sim</button>') + '</div>' : '') +
+      '<div class="two"><label><span>' + (f.wd ? 'Quem falou? Confira' : 'Quem falou') + '</span><select data-who="' + f.id + '" class="' + (f.wd ? 'warn' : '') + '">' + pp.map(function (id) { return opt(id, who(id).n, f.w === id); }).join('') + opt('+', 'Outra pessoa') + '</select></label><label><span>Estilo</span><select data-q="' + f.id + '">' + opt('', 'Normal', !f.q || !C.styles[f.q]) + FC.quick().map(function (q) { return opt(q, C.styles[q].n, f.q === q); }).join('') + '</select></label>' + (U.job ? '' : '<button class="ic" data-a="more:' + f.id + '" title="Mais opções" aria-label="Mais opções">' + DOTS + '</button>') + '</div>' +
+      (new1 ? '<input class="name" data-n="' + f.w + '" value="" maxlength="24" aria-label="Nome de quem falou" placeholder="Nome dessa pessoa">' : '');
   }
+  const grow = function (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+  const fill = function (e, f) { e.querySelector('.fi').innerHTML = inside(f); grow(e.querySelector('textarea')); };
   function v1() {
     if (!P.falas.length) return '<div class="empty"><p>' + (U.job ? 'As falas vão aparecendo aqui.' : 'As falas aparecem aqui depois de transcrever.') + '</p>' + (U.job ? '' : '<button class="btn p" data-a="tab:0">Ir para Transcrever</button>') + '</div>';
-    return sw('mul', C.mul, 'Tirar muletas', '“é...”, “hum” e repetições') + '<p class="note" id="dbt" hidden>Palavra com <span class="dvx">sublinhado amarelo</span>: ele não teve certeza. Clique para conferir ou trocar.</p><div id="list"></div>';
+    return sw('mul', C.mul, 'Tirar muletas', '“é...”, “hum” e repetições') + '<p class="note" id="dbt" hidden><span class="dvx">Sublinhado</span>: não ouvi bem. Clique na frase para conferir.</p><div id="list"></div>';
   }
   // atualiza a lista sem redesenhar o que ja esta la (a fala aberta continua aberta)
   function list(fresh) {
@@ -67,20 +71,22 @@
     let at = null, n = 0;
     P.falas.forEach(function (f) {
       let e = have[f.id]; delete have[f.id];
-      if (!e) { e = document.createElement('div'); e.className = 'f'; e.dataset.f = f.id; e.innerHTML = '<button class="fh" data-a="sel:' + f.id + '" aria-expanded="false"></button><div class="fb"><div class="fi"></div></div>'; if (fresh) e.style.animationDelay = Math.min(n++ * 0.03, 0.3) + 's'; else e.style.animation = 'none'; }
-      const h = headOf(f), hd = e.firstChild; if (hd._h !== h) { hd._h = h; hd.innerHTML = h; }
+      if (!e) { e = document.createElement('div'); e.className = 'f'; e.dataset.f = f.id; e.innerHTML = '<button class="ic pl" data-a="play:' + f.id + '" title="Ouvir" aria-label="Ouvir esta fala">' + PLAY + '</button><button class="fh" data-a="sel:' + f.id + '" aria-expanded="false"></button><div class="fb"><div class="fi"></div></div>'; if (fresh) e.style.animationDelay = Math.min(n++ * 0.03, 0.3) + 's'; else e.style.animation = 'none'; }
+      const h = headOf(f), hd = e.querySelector('.fh'); if (hd._h !== h) { hd._h = h; hd.innerHTML = h; }
       if (at ? at.nextSibling !== e : box.firstChild !== e) box.insertBefore(e, at ? at.nextSibling : box.firstChild); at = e;
-      if (f.id === U.sel && !e.classList.contains('on')) { e.classList.add('on'); hd.setAttribute('aria-expanded', true); e.querySelector('.fi').innerHTML = inside(f); e.querySelector('.fb').style.height = 'auto'; }
+      if (f.id === U.sel && !e.classList.contains('on')) { e.classList.add('on'); hd.setAttribute('aria-expanded', true); e.querySelector('.fb').style.height = 'auto'; fill(e, f); }
     });
     Object.keys(have).forEach(function (k) { have[k].remove(); });
-    $('dbt').hidden = !P.falas.some(function (f) { return f.ws.some(T.doubt); });
+    playing(); $('dbt').hidden = !P.falas.some(function (f) { return f.ws.some(T.doubt); });
   }
   const node = function (id) { return document.querySelector('.f[data-f="' + id + '"]'); };
   function slide(e, on) { // abre e fecha com a altura de verdade
     const b = e.querySelector('.fb'); if (!b) return; b.style.height = b.offsetHeight + 'px'; e.classList.toggle('on', on); void b.offsetHeight; b.style.height = on ? b.firstElementChild.offsetHeight + 'px' : '0px';
     clearTimeout(b._t); b._t = setTimeout(function () { if (on) b.style.height = 'auto'; }, 350);
   }
-  function refresh(id) { const e = node(id), f = byId(id); if (e && f && e.classList.contains('on')) { e.querySelector('.fi').innerHTML = inside(f); e.querySelector('.fb').style.height = 'auto'; } list(); }
+  function refresh(id) { const e = node(id), f = byId(id); if (e && f && e.classList.contains('on')) { e.querySelector('.fb').style.height = 'auto'; fill(e, f); } list(); }
+  function lit(id, t) { const e = node(id); if (!e) return; const L = Array.from(e.querySelectorAll('.w')); let k = -1; L.forEach(function (x, i) { if (t >= 0 && +x.dataset.at <= t + 0.04) k = i; }); L.forEach(function (x, i) { x.classList.toggle('now', i === k); }); } // acende a palavra que esta sendo dita
+  function playing() { document.querySelectorAll('.pl').forEach(function (b) { const on = b.dataset.a === 'play:' + U.play; if (b.classList.contains('on') === on) return; b.classList.toggle('on', on); b.closest('.f').classList.toggle('tk', on); b.innerHTML = on ? STOP : PLAY; b.title = on ? 'Parar' : 'Ouvir'; }); }
   const byId = function (id) { return P.falas.find(function (f) { return f.id === id; }); };
   // guarda a lista antes de mexer: "Desfazer" no aviso
   let back = null; const snap = function () { back = { file: P.name, falas: JSON.parse(JSON.stringify(P.falas)) }; };
@@ -91,20 +97,26 @@
   const styles = function () { const L = people(); L.forEach(who); return L; };
   function cur() { if (!C.styles[U.sty] || (U.sty[0] === 'A' && !C.tracks[U.sty])) U.sty = styles()[0] || FC.quick()[0] || ''; if (!U.sty) { C.styles.qnovo = FC.style('Estilo 1'); U.sty = 'qnovo'; } return C.styles[U.sty]; }
   const chip = function (k) { const s = C.styles[k]; return '<button class="chip ' + (U.sty === k ? 'on' : '') + '" data-a="sty:' + k + '"><u style="background:' + s.color + '"></u>' + esc(k[0] === 'q' ? s.n : who(k).n) + '</button>'; };
-  const far = function (s) { return s.fx.some(function (f) { return !FX[f.k] && f.on; }) || !!s.tpl; };
+  const far = function (s) { return s.fx.some(function (f) { return !FX[f.k] && f.on; }) || !!(s.tpl || C.tpl); };
+  const nameOf = function (L, f) { const t = L.find(function (x) { return x.file === f; }); return t && t.name; };
+  const tplName = function (s, L) { return s.tpl ? nameOf(L, s.tpl) || 'Não encontrado' : nameOf(L, C.tpl) ? nameOf(L, C.tpl) + ' (de todos)' : 'Escolher template'; };
+  const findTpl = function (L) { return function (q) { return L.filter(function (t) { return T.plain(t.name).indexOf(q) >= 0; }).slice(0, 60).map(function (t) { return { n: t.name, file: t.file }; }); }; };
   function v2() {
-    const s = cur(), L = U.tpls || (U.tpls = FC.library.templates()), P1 = styles(), miss = s.tpl && !L.some(function (t) { return t.file === s.tpl; });
+    const s = cur(), L = U.tpls || (U.tpls = FC.library.templates()), P1 = styles();
     return '<div class="pv ' + (C.vert ? 'v' : '') + '"><div class="box" id="pvb">' + (C.vert ? '<div class="safe" title="Aqui ficam os botões do TikTok. É só um aviso, não aparece no vídeo."></div>' : '') + '<div class="cap" id="pvc"></div></div><div class="nt" id="pvn"' + (far(s) ? '' : ' hidden') + '>Prévia aproximada</div><div class="rt"><button data-a="vert:0" class="' + (C.vert ? '' : 'on') + '">16:9</button><button data-a="vert:1" class="' + (C.vert ? 'on' : '') + '">9:16</button></div></div>' +
       '<div>' + (P1.length ? '<h2>Estilo de cada pessoa</h2><div class="r" style="margin-bottom:14px">' + P1.map(chip).join('') + '</div>' : '') + '<h2>Estilos rápidos</h2><div class="r">' + FC.quick().map(chip).join('') + '<button class="chip" data-a="newq">+ Novo</button></div>' + (U.sty[0] === 'q' ? '<div class="r" style="flex-wrap:nowrap;margin-top:10px"><input class="name" id="qn" value="' + esc(s.n) + '" maxlength="24" aria-label="Nome do estilo"><button class="btn" data-a="delq">Apagar</button></div>' : '') + '</div>' +
-      '<div><h2>Template</h2><select id="tpl" aria-label="Template"><option value="">Sem template</option>' + (miss ? '<option selected value="' + esc(s.tpl) + '">Não encontrado</option>' : '') + L.map(function (t) { return '<option value="' + esc(t.file) + '"' + (s.tpl === t.file ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select><div id="tplv"></div></div>' +
-      '<div><h2>Efeitos</h2><div id="fxs">' + fxs(s) + '</div><div id="add"><button class="btn" style="width:100%" data-a="add">+ Efeito ou preset</button></div></div>' +
+      '<div><h2>Template</h2><button class="pick" id="tplb" data-a="tpls">' + esc(tplName(s, L)) + '</button><div id="tplm"></div><div id="tplv"></div></div>' +
+      '<div><h2>Efeitos</h2><p class="note" style="margin:-4px 2px 10px">Por enquanto só na prévia. Na timeline vale o visual do template.</p><div id="fxs">' + fxs(s) + '</div><div id="add"><button class="btn" style="width:100%" data-a="add">+ Preset do Premiere</button></div></div>' +
       '<div><h2>Texto</h2><div class="ln"><span>Fonte</span><button class="pick" id="fontb" data-a="fonts">' + esc(s.font) + '</button></div><div id="fontm"></div><div class="ln"><span>Cor</span><div class="sws">' + ['#ffffff', '#ffe03d', '#8fd8ff', '#ff4d4d', '#8df0a8', '#ff9ad5'].map(function (c) { return '<button data-a="col:' + c + '" class="' + (s.color === c ? 'on' : '') + '" style="background:' + c + '" aria-label="Cor ' + c + '"></button>'; }).join('') + '<input type="color" id="colp" value="' + s.color + '" aria-label="Outra cor"></div></div>' +
       sl('size', 'Tamanho', s.size) + sl('stroke', 'Contorno', s.stroke) + sl('shadow', 'Sombra', s.shadow) + sl('y', 'Altura', s.y) +
       '<div class="ln"><span>Label</span><div class="sws lb">' + Object.keys(LABEL).map(function (n) { return '<button data-a="lab:' + n + '" class="' + (s.label === n ? 'on' : '') + '" style="background:' + LABEL[n] + '" title="' + n + '" aria-label="Label ' + n + '"></button>'; }).join('') + '</div></div></div>';
   }
-  const fxs = function (s) { return s.fx.map(function (f, i) { const d = FX[f.k], on = U.open === i; return '<div class="fx ' + (on ? 'on' : '') + '"><div class="fxh"><button data-a="fxo:' + i + '" aria-expanded="' + on + '"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 2l4 4-4 4"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(d ? d.n : f.k) + '</span>' + (d ? '' : '<small>só no Premiere</small>') + '</button><button class="sw" data-a="fxt:' + i + '" aria-pressed="' + !!f.on + '" aria-label="Ligar ' + esc(d ? d.n : f.k) + '"><i></i></button></div><div class="fb" style="height:' + (on ? 'auto' : '0') + '"><div class="fi">' + (d ? d.p.map(function (x, j) { return sl('fx:' + i + ':' + j, x[0], f.p[j]); }).join('') : '') + '<div class="r">' + (i ? '<button class="btn" data-a="fxu:' + i + '">Subir</button>' : '') + '<button class="btn" data-a="fxd:' + i + '">Tirar</button></div></div></div></div>'; }).join(''); };
+  const GRIP = '<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="2" cy="3" r="1.400"/><circle cx="8" cy="3" r="1.400"/><circle cx="2" cy="8" r="1.400"/><circle cx="8" cy="8" r="1.400"/><circle cx="2" cy="13" r="1.400"/><circle cx="8" cy="13" r="1.400"/></svg>', X = '<svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l8 8M11 3l-8 8"/></svg>';
+  // os efeitos do plugin ficam sempre na lista (a chave liga e desliga); so preset adicionado pela pessoa pode sair dela
+  const whole = function (s) { Object.keys(FX).forEach(function (k) { if (!s.fx.some(function (f) { return f.k === k; })) s.fx.push(FC.newFx(k, 0)); }); return s; };
+  const fxs = function (s) { return whole(s).fx.map(function (f, i) { const d = FX[f.k], on = U.open === i, n = esc(d ? d.n : f.k); return '<div class="fx ' + (on ? 'on ' : '') + (f.on ? '' : 'off') + '"><div class="fxh"><button class="grip" data-g="' + i + '" title="Arraste para mudar a ordem" aria-label="Mudar a posição de ' + n + '">' + GRIP + '</button>' + (d ? '<button class="fxn" data-a="fxo:' + i + '" aria-expanded="' + on + '"><span>' + n + '</span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 2l4 4-4 4"/></svg></button>' : '<span class="fxn"><span>' + n + '</span></span><button class="ic" data-a="fxd:' + i + '" title="Tirar da lista" aria-label="Tirar ' + n + ' da lista">' + X + '</button>') + '<button class="sw" data-a="fxt:' + i + '" aria-pressed="' + !!f.on + '" aria-label="Ligar ' + n + '"><i></i></button></div>' + (d ? '<div class="fb" style="height:' + (on ? 'auto' : '0') + '"><div class="fi">' + d.p.map(function (x, j) { return sl('fx:' + i + ':' + j, x[0], f.p[j]); }).join('') + '</div></div>' : '') + '</div>'; }).join(''); };
   function paintFx(quiet) { $('fxs').innerHTML = fxs(cur()); if (quiet) $('fxs').querySelectorAll('.fx').forEach(function (e) { e.style.animation = 'none'; }); $('pvn').hidden = !far(cur()); }
-  let tplT = 0; function tplView() { const b = $('tplv'), s = cur(); if (!b) return; clearTimeout(tplT); if (!s.tpl) { b.innerHTML = ''; return; } tplT = setTimeout(function () { const u = FC.library.thumb(s.tpl); if ($('tplv') !== b) return; b.innerHTML = (!u ? '' : /\.mp4$/.test(u) ? '<video class="tplv" src="' + esc(u) + '" autoplay loop muted></video>' : '<img class="tplv" alt="" src="' + esc(u) + '">') + '<p class="tplnote">Ligado ao arquivo original, que nunca é alterado.</p>'; }, 60); }
+  let tplT = 0; function tplView() { const b = $('tplv'), s = cur(); if (!b) return; clearTimeout(tplT); const T0 = s.tpl || C.tpl; if (!T0) { b.innerHTML = ''; return; } tplT = setTimeout(function () { const u = FC.library.thumb(T0); if ($('tplv') !== b) return; b.innerHTML = (!u ? '' : /\.mp4$/.test(u) ? '<video class="tplv" src="' + esc(u) + '" autoplay loop muted></video>' : '<img class="tplv" alt="" src="' + esc(u) + '">') + '<p class="tplnote">A legenda sai com a fonte, a cor e os efeitos deste template. O arquivo original nunca é alterado.</p>'; }, 60); }
   function menu(box, hint, find, a) { box.innerHTML = '<div class="menu"><input placeholder="' + hint + '" aria-label="' + hint + '" spellcheck="false"><div class="ls"></div></div>'; const i = box.querySelector('input'), l = box.querySelector('.ls'); const go = function () { const L = find(T.plain(i.value)); l.innerHTML = ''; L.forEach(function (x) { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = esc(x.n) + (x.s ? '<small>' + x.s + '</small>' : ''); if (x.face) b.style.fontFamily = x.face; b.addEventListener('click', function () { a(x); }); l.appendChild(b); }); if (!L.length) l.innerHTML = '<span style="padding:10px 12px;color:var(--muted)">Nada encontrado</span>'; }; i.addEventListener('input', go); go(); i.focus(); return go; }
 
   // ---------- desenho ----------
@@ -114,7 +126,8 @@
     if (!cls) body.querySelectorAll('.fx,.done,.get').forEach(function (e) { e.style.animation = 'none'; });
     if (U.tab === 1) list(!!cls); if (U.tab === 2) tplView(); if (y) body.querySelector('.view').scrollTop = y;
   }
-  function foot() { return FC.timeline.ready && !U.job && P.falas.length && U.tab === 1 ? '<div class="foot"><button class="btn p" data-a="apply">Aplicar na timeline</button></div>' : ''; }
+  function foot() { return U.put ? '<div class="foot"><button class="btn" data-a="noput" id="putb">' + putText() + '</button></div>' : FC.timeline.ready && !U.job && P.falas.length && U.tab === 1 ? '<div class="foot"><button class="btn p" data-a="apply">Aplicar na timeline</button></div>' : ''; }
+  function putText() { return U.put.n ? 'Aplicando ' + U.put.n + ' de ' + U.put.of + ' · Cancelar' : 'Preparando as legendas'; }
   function go(i) { if (i === U.tab) return; const d = i > U.tab ? 'vl' : 'vr'; U.tab = i; U.open = -1; $('tabs').style.setProperty('--i', i); Array.from($('tabs').children).forEach(function (b, j) { b.classList.toggle('on', i === j); }); draw(d); }
   let tt = 0; function toast(m, act, fn) { const s = $('toast').firstChild; s.textContent = m; if (act) { const b = document.createElement('button'); b.textContent = act; b.addEventListener('click', function () { $('toast').classList.remove('on'); fn(); }); s.appendChild(b); } $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { $('toast').classList.remove('on'); }, act ? 6000 : 2400); }
   (function tick(now) { // previa ao vivo
@@ -139,7 +152,7 @@
 
   // ---------- transcrever ----------
   function run() {
-    if (U.job) return; if (!E.has()) { getModel(); toast('Baixando o transcritor primeiro'); return; }
+    if (U.job) return; if (U.put) { toast('Espere as legendas entrarem na timeline'); return; } if (!E.has()) { getModel(); toast('Baixando o transcritor primeiro'); return; }
     if (P.falas.length) { ask('Trocar as falas de agora?', 'As falas que estão na lista saem e entram as novas.', 'Trocar', look); return; }
     look();
   }
@@ -154,7 +167,6 @@
     } catch (e) { FC.log('timeline', why(e)); notice('Não deu para transcrever', big(why(e)) + '.'); } finally { looking = false; }
   }
   const big = function (m) { return m.charAt(0).toUpperCase() + m.slice(1); };
-  const PLAY = '<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 1.500v11l9-5.500z"/></svg>', STOP = '<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="2" width="10" height="10" rx="2"/></svg>';
   function names() {
     yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who"><b>Quem fala em cada faixa?</b><p>Só desta vez. Marque a sua como “Sou eu” e ele aprende a sua voz. A do jogo fica em “Ignorar”.</p>' + shot.tracks.map(function (t) { return trk(t.id, true) + which(t); }).join('') + '<div class="r"><button class="btn p" data-a="named">Transcrever</button><button class="btn" data-a="close">Agora não</button></div></div></div>';
   }
@@ -173,8 +185,8 @@
       me.h = E.transcribe({ tracks: use, from: cap.from, to: cap.to, glossary: G.get() }, function (F) { me.wait = false; mark(F); const none = !P.falas.length; P.falas = F; if (U.tab === 1) { if (none) draw(); else list(true); } }, function (x) { U.pct = x; me.wait = false; prog(); });
       const r = await me.h.p; mark(r.falas); let F = r.falas;
       if (many.length && F.some(function (f) { return kind(f.tr) === 3; })) { me.voz = true; prog(); try { F = await split(F, many, ears, !mine, halt); } catch (e) { halt(); FC.log('vozes', why(e)); notice('Não deu para separar as vozes', big(why(e)) + '. O texto saiu normal, e você pode trocar quem falou na aba Falas.'); } }
-      const by = {}; F.forEach(function (f) { (by[f.tr] = by[f.tr] || []).push(f); delete f.tr; }); r.falas = F; P.falas = F; P.flush(); if (mine) known(mine.id, by, ears);
-      U.last = { n: r.falas.length, sec: (Date.now() - t0) / 1000 }; U.job = null; if (plan.none) notice('Uma parte ficou de fora', 'Nesse trecho tem uma sequência dentro de outra, e eu ainda não ouço a de dentro. Abra ela e transcreva lá.'); if (!r.falas.length) toast('Não achei fala nesse som'); else if (U.tab === 0) go(1);
+      const by = {}; F.forEach(function (f) { (by[f.tr] = by[f.tr] || []).push(f); f.c = f.tr; delete f.tr; }); r.falas = F; P.falas = F; P.flush(); if (mine) known(mine.id, by, ears);
+      U.last = { n: r.falas.length, sec: (Date.now() - t0) / 1000 }; U.job = null; if (plan.none) notice('Uma parte ficou de fora', 'Nesse trecho tem uma sequência dentro de outra, e eu ainda não ouço a de dentro. Abra ela e transcreva lá.'); if (!r.falas.length) toast('Não achei fala nesse som'); else { if (U.tab === 0) go(1); if (C.direct && FC.timeline.ready) setTimeout(function () { if (!over.innerHTML) apply(); }, 450); }
     } catch (e) {
       U.job = null; P.falas = old; const m = why(e); if (m === 'cancelado') toast('Transcrição cancelada'); else { FC.log('transcrever', m); notice('Não deu para transcrever', big(m) + '.'); }
     }
@@ -209,6 +221,44 @@
   function together(a, b) { P.falas.forEach(function (f) { if (f.w === a) f.w = b; }); FC.voice.merge(a, b); delete C.folks[a]; delete C.styles[a]; if (U.sty === a) U.sty = b; FC.saveConfig(); P.save(); draw(); toast('Juntei as duas em “' + who(b).n + '”'); }
   function prog() { const f = body.querySelector('.go .fill'); if (f) { f.style.transform = 'scaleX(' + U.pct + ')'; $('gon').textContent = goText(); } }
 
+  // ---------- por na timeline ----------
+  const tplOf = function (f) { const q = f.q && C.styles[f.q]; return (q && q.tpl) || (C.styles[f.w] || {}).tpl || C.tpl || ''; };
+  async function apply() {
+    if (U.put || U.job || !P.falas.length) return; const L = U.tpls = FC.library.templates(), ok = {}; L.forEach(function (t) { ok[t.file] = 1; });
+    if (!L.length) { notice('Falta um template', 'Não achei nenhum template no seu Premiere. Faça um texto do seu jeito na timeline, clique nele com o botão direito e escolha Exportar como modelo de gráficos com movimento. Ele aparece aqui sozinho.'); return; }
+    const miss = {}; P.falas.forEach(function (f) { who(f.w); if (!ok[tplOf(f)]) miss[f.w] = 1; });
+    if (Object.keys(miss).length) { choose(L, Object.keys(miss)); return; }
+    const by = {}; P.falas.forEach(function (f) { by[f.id] = f; });
+    const list = T.captions(P.falas, opts()).map(function (c) { const f = by[c.f], q = f.q && C.styles[f.q]; return { a: c.a, b: c.b, t: c.t, l: c.l, tpl: tplOf(f), label: (q || C.styles[f.w]).label }; }); if (!list.length) { toast('Não tem texto para aplicar'); return; }
+    const from = list[0].a, to = list.reduce(function (m, c) { return Math.max(m, c.b); }, 0);
+    try { const n = await FC.timeline.old(from, to); if (n) ask('Trocar as legendas desse trecho?', (n === 1 ? 'Já tem 1 legenda' : 'Já tem ' + n + ' legendas') + ' do ForeverCaption aqui. Só elas saem; o resto da timeline não muda.', 'Trocar', function () { place(list, from, to, true); }); else place(list, from, to, false); }
+    catch (e) { notice('Não deu para aplicar', big(why(e)) + '.'); }
+  }
+  async function place(list, from, to, swap) {
+    if (U.put) return; const me = U.put = { n: 0, of: list.length, stop: false }, t0 = Date.now(); $('ft').innerHTML = foot();
+    try {
+      if (swap) await FC.timeline.remove(from, to);
+      const r = await FC.timeline.put(list, function (x, n) { me.n = n; const b = $('putb'); if (b) b.textContent = putText(); }, function (n) { if (me.stop) { const e = new Error('cancelado'); e.count = n; throw e; } });
+      toast(r.count + (r.count === 1 ? ' legenda' : ' legendas') + ' em ' + sec((Date.now() - t0) / 1000) + ' segundos', 'Tirar', function () { off(from, to); });
+    } catch (e) {
+      const n = e.count || 0; if (why(e) === 'cancelado') { if (n) toast('Parou com ' + n + ' na timeline', 'Tirar', function () { off(from, to); }); else toast('Cancelado'); }
+      else { FC.log('aplicar', why(e)); notice('Não deu para aplicar', big(why(e)) + '.' + (n ? ' ' + n + ' já entraram na timeline.' : ' Nada mudou na sua timeline.')); }
+    }
+    U.put = null; $('ft').innerHTML = foot();
+  }
+  async function off(from, to) { try { const n = await FC.timeline.remove(from, to); toast(n + (n === 1 ? ' legenda tirada' : ' legendas tiradas')); } catch (e) { notice('Não deu para tirar', big(why(e)) + '.'); } }
+  function choose(L, ids) {
+    yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who"><b>Qual template usar?</b><p>São os do seu Premiere. Vale para todo mundo. Dá para mudar por pessoa na aba Estilo.</p><div id="tls"></div><button class="btn" data-a="close" style="margin-top:12px">Agora não</button></div></div>'; menu($('tls'), 'Buscar template', findTpl(L), function (x) { useTpl(x.file); }); choose.ids = ids; choose.L = L;
+  }
+
+  function useTpl(f) { C.tpl = f; choose.ids.forEach(function (k) { const s = C.styles[k]; if (s.tpl && !choose.L.some(function (t) { return t.file === s.tpl; })) s.tpl = ''; }); FC.saveConfig(); A.close(); if (U.tab === 2) draw(); apply(); }
+
+  // some com animacao: a janela de verdade sai na hora (nada fica travado) e uma copia sem clique faz a saida
+  function vanish(box) {
+    const e = box.firstElementChild; if (!e) return; const v = e.querySelector('.view'), y = v ? v.scrollTop : 0, w = document.createElement('div'); w.className = 'bye'; w.setAttribute('aria-hidden', 'true');
+    w.appendChild(e); box.innerHTML = ''; w.querySelectorAll('[id]').forEach(function (x) { x.removeAttribute('id'); }); w.querySelectorAll('[style*="animation"]').forEach(function (x) { x.style.animation = ''; }); e.style.animation = ''; document.body.appendChild(w); if (v) v.scrollTop = y; setTimeout(function () { w.remove(); }, 340);
+  }
+
   // ---------- janelas ----------
   let yes = null;
   function ask(t, p, b, fn) { yes = fn; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true"><b>' + esc(t) + '</b><p>' + esc(p) + '</p><div class="r"><button class="btn p" data-a="yes">' + b + '</button><button class="btn" data-a="close">Deixar como está</button></div></div></div>'; over.querySelector('button').focus(); }
@@ -217,7 +267,7 @@
   function cfg(quiet) {
     const y = quiet && over.querySelector('.view') ? over.querySelector('.view').scrollTop : 0;
     over.innerHTML = '<div class="sheet"><header><h2>Ajustes</h2><button class="ic" data-a="close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></button></header><div class="view">' +
-      '<div><h2>Transcrição no seu PC</h2>' + seg('model', [['maximo', 'Máximo'], ['preciso', 'Preciso'], ['leve', 'Leve']]) + '<p class="note">' + (C.model === 'leve' ? 'Para PC fraco. Erra mais nas gírias.' : C.model === 'maximo' ? 'Mais pesado e mais lento. Com gíria e fala rápida, costuma errar mais que o Preciso.' : 'Recomendado: foi o que mais acertou nos testes.') + ' <span id="mot">' + esc(motor()) + '</span></p>' + (getCard() ? '<div style="margin-top:10px">' + getCard() + '</div>' : '') + sw('keep', C.keep, 'Deixar pronto ao abrir', 'Sai da memória depois de 5 minutos parado') + '</div>' +
+      '<div><h2>Transcrição no seu PC</h2>' + seg('model', [['preciso', 'Preciso'], ['leve', 'Leve']]) + '<p class="note">' + (C.model === 'leve' ? 'Para PC fraco. Erra mais nas gírias.' : 'O que mais acerta. Recomendado.') + ' <span id="mot">' + esc(motor()) + '</span></p>' + (getCard() ? '<div style="margin-top:10px">' + getCard() + '</div>' : '') + '<div style="height:8px"></div>' + sw('keep', C.keep, 'Deixar pronto ao abrir', 'Sai da memória depois de 5 minutos parado') + '</div>' +
       '<div><h2>Texto</h2>' + sw('flip:punc', C.punc, 'Mostrar pontuação') + sw('flip:cens', C.cens, 'Censurar palavrão', 'c******') + '</div>' +
       '<div><h2>Glossário</h2>' + '<p class="note" style="margin:0 2px 10px">Gírias, inglês e termos de jogo ele já conhece. Aqui entram os seus: apelidos, nomes e piadas internas.</p><div class="r" style="margin:0 0 10px">' + G.words.map(function (g, i) { return '<button class="chip" data-a="gd:' + i + '" aria-label="Tirar ' + esc(g) + '">' + esc(g) + ' ×</button>'; }).join('') + '</div><form id="gf" class="r" style="flex-wrap:nowrap"><input id="gi" class="name" style="font-weight:400" maxlength="40" placeholder="Nova palavra ou gíria" aria-label="Nova palavra" autocomplete="off" spellcheck="false"><button class="btn">Guardar</button></form></div>' +
       '<div class="about"><svg width="34" height="34" aria-hidden="true"><use href="#logo"/></svg><div><b>ForeverCaption</b><small>by revmpt · versão ' + esc(FC.version) + '</small></div></div><div style="margin-top:-8px"><button class="btn" data-a="upd" style="width:100%">Procurar atualizações</button><p class="note" id="updm" role="status">' + esc(updMsg) + '</p></div></div></div>';
@@ -227,56 +277,106 @@
   // ---------- acoes ----------
   const press = function (k, b) { C[k] = C[k] ? 0 : 1; b.setAttribute('aria-pressed', !!C[k]); FC.saveConfig(); };
   const A = {
-    tab: function (i) { go(+i); }, cfg: function () { if (over.querySelector('.sheet')) A.close(); else { updMsg = ''; cfg(); } }, close: function () { FC.timeline.hush(); const s = !!over.querySelector('.sheet'); over.innerHTML = ''; yes = null; if (s) draw(); }, yes: function () { const f = yes; over.innerHTML = ''; yes = null; f(); },
-    run: run, named: function () { FC.timeline.hush(); shot.tracks.forEach(function (t) { const k = C.tracks[t.id]; delete k.ask; t.clips.forEach(function (c) { if (c.guess) (k.snd = k.snd || {})[c.n] = c.st; }); }); FC.saveConfig(); over.innerHTML = ''; start(shot); },
+    tab: function (i) { go(+i); }, cfg: function () { if (over.querySelector('.sheet')) A.close(); else { updMsg = ''; cfg(); } }, close: function () { FC.timeline.hush(); const s = !!over.querySelector('.sheet'); vanish(over); yes = null; if (s) draw(); }, yes: function () { const f = yes; vanish(over); yes = null; f(); },
+    apply: apply, noput: function () { if (U.put) U.put.stop = true; },
+    run: run, named: function () { FC.timeline.hush(); shot.tracks.forEach(function (t) { const k = C.tracks[t.id]; delete k.ask; t.clips.forEach(function (c) { if (c.guess) (k.snd = k.snd || {})[c.n] = c.st; }); }); FC.saveConfig(); vanish(over); start(shot); },
     ear: function (id, b) { const was = b.dataset.on; over.querySelectorAll('[data-a^=ear]').forEach(function (x) { delete x.dataset.on; x.innerHTML = PLAY; }); FC.timeline.hush(); if (was) return; b.dataset.on = 1; b.innerHTML = STOP; const off = function () { delete b.dataset.on; b.innerHTML = PLAY; }; FC.timeline.listen(shot, id, off).catch(function (e) { off(); toast(big(why(e))); }); },
     cancel: function () { if (U.job) { U.job.stop = true; if (U.job.h) U.job.h.stop(); } }, dl: getModel, nodl: E.stopDownload, upd: function () { check(true); },
     flip: function (k, b) { press(k, b); }, mul: function (b) { press('mul', b); list(); }, keep: function (b) { press('keep', b); if (C.keep) preheat(); },
     seg: function (k, v, b) { const x = k === 'model' ? v : +v; if (C[k] === x) return; if (k === 'model' && (U.dl || U.job)) { toast(U.dl ? 'Espere o download terminar' : 'Espere a transcrição terminar'); return; } C[k] = x; FC.saveConfig(); const g = b.parentNode; g.style.setProperty('--i', Array.from(g.children).indexOf(b)); Array.from(g.children).forEach(function (y) { y.classList.toggle('on', y === b); }); if (k === 'model') { U.err = ''; E.stop(); preheat(); setTimeout(function () { if (over.querySelector('.sheet')) cfg(true); }, 420); } },
+    play: function (id) { // de novo no mesmo = parar
+      const f = byId(id), on = U.play === id; FC.timeline.halt(); if (on || !f) return; U.play = id; playing();
+      FC.timeline.seek(f.a); FC.timeline.play(Math.max(0, f.a - 0.1), f.b + 0.18, f.c || (f.w[0] === 'A' ? f.w : ''), function () { if (U.play === id) { U.play = ''; playing(); lit(id, -1); } }, function (t) { lit(id, t); }).catch(function (e) { FC.log('tocar', why(e)); toast(big(why(e))); });
+    },
     sel: function (id) {
-      const p = U.sel && node(U.sel), f = byId(id), e = node(id); if (p) { slide(p, false); p.firstChild.setAttribute('aria-expanded', false); }
-      if (U.sel === id) { U.sel = ''; return; } U.sel = id; FC.timeline.seek(f.a); e.querySelector('.fi').innerHTML = inside(f); slide(e, true); e.firstChild.setAttribute('aria-expanded', true); setTimeout(function () { if (e.isConnected) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 360);
+      const p = U.sel && node(U.sel), f = byId(id), e = node(id); if (p) { slide(p, false); p.querySelector('.fh').setAttribute('aria-expanded', false); }
+      if (U.sel === id) { U.sel = ''; return; } U.sel = id; FC.timeline.halt(); FC.timeline.seek(f.a); e.classList.add('on'); fill(e, f); slide(e, true); e.querySelector('.fh').setAttribute('aria-expanded', true); setTimeout(function () { if (e.isConnected) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 360);
+    },
+    more: function (id, b) {
+      const i = P.falas.findIndex(function (f) { return f.id === id; }), t = node(id).querySelector('textarea'), k = caret.id === id ? caret.k : 0, mid = k > 0 && k < P.falas[i].ws.length, M = [];
+      if (P.falas[i].ws.length > 1) M.push([mid ? 'Dividir antes de “' + T.show(P.falas[i].ws[k].t, PLAIN()) + '”' : 'Dividir em duas', function () { A.split(id, mid ? k : 0); }]);
+      if (P.falas[i + 1]) M.push(['Juntar com a de baixo', function () { A.join(id); }]); M.push(['Apagar esta fala', function () { A.del(id); }]);
+      pop(b, M.map(function (m) { return m[0]; }), -1, function (n) { M[n][1](); }); if (t) t.blur();
     },
     fix: function (id, k) { const f = byId(id), w = f.ws[k], to = w.s, was = T.bare(w.t); w.t = T.wear(w.t, to); w.ok = 1; delete w.s; G.learn(was, to); P.save(); refresh(id); toast('Vou lembrar de “' + to + '”'); },
+    okf: function (id) { byId(id).ws.forEach(function (w) { w.ok = 1; delete w.s; }); P.save(); refresh(id); },
     okw: function (id, k) { const w = byId(id).ws[k]; w.ok = 1; delete w.s; P.save(); refresh(id); },
     who: function (id, w) { const f = byId(id), was = f.w; if (was === w && !f.wd) return; f.w = w; f.wm = 1; delete f.wd; if (heard[id] && w[0] !== 'A' && f.b - f.a >= 0.8) FC.voice.learn(w, heard[id]); P.save(); refresh(id); },
     newp: function (id) { const k = 'P' + newId(); who(k); A.who(id, k); FC.saveConfig(); const i = node(id).querySelector('input.name'); if (i) { i.focus(); i.select(); } },
-    bye: function (k) { if (U.job) { toast('Espere a transcrição terminar'); return; } const n = who(k).n; if (P.falas.some(function (f) { return f.w === k; })) { toast('“' + n + '” ainda tem falas na lista'); return; } ask('Esquecer essa voz?', 'Ele não vai mais reconhecer “' + n + '” nos próximos vídeos.', 'Esquecer', function () { drop(k); FC.saveConfig(); draw(); }); }, q: function (id, q) { byId(id).q = q; P.save(); refresh(id); },
-    split: function (id) { const i = P.falas.findIndex(function (f) { return f.id === id; }), r = T.split(P.falas[i]); if (r.length < 2) { toast('Só tem uma palavra'); return; } snap(); r[1].id = newId(); P.falas.splice(i, 1, r[0], r[1]); P.save(); refresh(id); toast('Fala dividida', 'Desfazer', undo); },
+    bye: function (k) { if (U.job) { toast('Espere a transcrição terminar'); return; } const n = who(k).n; if (P.falas.some(function (f) { return f.w === k; })) { toast('“' + n + '” ainda tem falas na lista'); return; } ask('Esquecer essa voz?', 'Ele não vai mais reconhecer “' + n + '” nos próximos vídeos.', 'Esquecer', function () { drop(k); FC.saveConfig(); draw(); }); },
+    split: function (id, at) { const i = P.falas.findIndex(function (f) { return f.id === id; }), r = T.split(P.falas[i], +at || 0); if (r.length < 2) { toast('Só tem uma palavra'); return; } snap(); r[1].id = newId(); P.falas.splice(i, 1, r[0], r[1]); P.save(); refresh(id); toast('Fala dividida', 'Desfazer', undo); },
     join: function (id) { const i = P.falas.findIndex(function (f) { return f.id === id; }); if (!P.falas[i + 1]) return; snap(); P.falas.splice(i, 2, T.join(P.falas[i], P.falas[i + 1])); P.save(); refresh(id); toast('Falas juntas', 'Desfazer', undo); },
     del: function (id) { snap(); const e = node(id); P.falas = P.falas.filter(function (f) { return f.id !== id; }); U.sel = ''; e.classList.add('gone'); setTimeout(function () { if (P.falas.length) list(); else draw(); }, 200); toast('Fala tirada', 'Desfazer', undo); },
     vert: function (v) { C.vert = +v; FC.saveConfig(); draw(); }, sty: function (k) { U.sty = k; U.open = -1; draw(); },
     newq: function () { const k = 'q' + newId(); let n = FC.quick().length + 1; const has = function (x) { return FC.quick().some(function (q) { return C.styles[q].n === x; }); }; while (has('Estilo ' + n)) n++; C.styles[k] = FC.style('Estilo ' + n); U.sty = k; FC.saveConfig(); draw(); const i = $('qn'); i.focus(); i.select(); },
     delq: function () { const k = U.sty, s = C.styles[k]; delete C.styles[k]; U.sty = ''; FC.saveConfig(); draw(); toast('Estilo “' + s.n + '” apagado', 'Desfazer', function () { C.styles[k] = s; U.sty = k; FC.saveConfig(); draw(); }); },
     fxo: function (i) { i = +i; const L = document.querySelectorAll('.fx'), was = U.open; if (was >= 0 && L[was]) { slide(L[was], false); L[was].querySelector('button').setAttribute('aria-expanded', false); } U.open = was === i ? -1 : i; if (U.open >= 0) { slide(L[i], true); L[i].querySelector('button').setAttribute('aria-expanded', true); } },
-    fxt: function (i, b) { const f = cur().fx[i]; f.on = f.on ? 0 : 1; b.setAttribute('aria-pressed', !!f.on); $('pvn').hidden = !far(cur()); FC.saveConfig(); },
+    fxt: function (i, b) { const f = cur().fx[i]; f.on = f.on ? 0 : 1; b.setAttribute('aria-pressed', !!f.on); b.closest('.fx').classList.toggle('off', !f.on); $('pvn').hidden = !far(cur()); FC.saveConfig(); },
     fxd: function (i) { const s = cur(), f = s.fx.splice(i, 1)[0]; U.open = -1; FC.saveConfig(); paintFx(true); toast('Efeito tirado', 'Desfazer', function () { s.fx.splice(i, 0, f); FC.saveConfig(); if (U.tab === 2) paintFx(true); }); },
-    fxu: function (i) { i = +i; const L = cur().fx; L.splice(i - 1, 0, L.splice(i, 1)[0]); U.open = i - 1; FC.saveConfig(); paintFx(true); },
-    add: function () { if (!U.presets) U.presets = FC.library.presets(); const s = cur(); menu($('add'), 'Buscar efeito ou preset', function (q) { const have = {}; s.fx.forEach(function (f) { have[f.k] = 1; }); return Object.keys(FX).map(function (k) { return { k: k, n: FX[k].n }; }).concat(U.presets.map(function (n) { return { k: n, n: n, s: 'seu preset' }; })).filter(function (x) { return !have[x.k] && T.plain(x.n).indexOf(q) >= 0; }).slice(0, 60); }, function (x) { s.fx.push(FC.newFx(x.k, 1)); U.open = s.fx.length - 1; FC.saveConfig(); draw(); }); },
+    add: function () { if (!U.presets) U.presets = FC.library.presets(); const s = cur(); menu($('add'), 'Buscar nos seus presets', function (q) { const have = {}; s.fx.forEach(function (f) { have[f.k] = 1; }); return U.presets.map(function (n) { return { k: n, n: n }; }).filter(function (x) { return !have[x.k] && T.plain(x.n).indexOf(q) >= 0; }).slice(0, 60); }, function (x) { s.fx.push(FC.newFx(x.k, 1)); FC.saveConfig(); draw(); }); },
+    tpls: function () {
+      const m = $('tplm'), s = cur(), L = U.tpls = FC.library.templates(); if (m.innerHTML) { m.innerHTML = ''; return; } const all = nameOf(L, C.tpl), find = findTpl(L);
+      menu(m, 'Buscar template', function (q) { return (!q && s.tpl && all ? [{ n: 'Usar o de todos (' + all + ')', file: '' }] : []).concat(find(q)); }, function (x) { s.tpl = x.file; FC.saveConfig(); m.innerHTML = ''; $('tplb').textContent = tplName(s, L); tplView(); $('pvn').hidden = !far(s); });
+    },
     fonts: function () { const m = $('fontm'); if (m.innerHTML) { m.innerHTML = ''; return; } const s = cur(); let L = U.fonts || [s.font]; const go = menu(m, 'Buscar fonte', function (q) { return L.filter(function (n) { return T.plain(n).indexOf(q) >= 0; }).slice(0, 40).map(function (n) { return { n: n, face: FC.library.face(n) }; }); }, function (x) { s.font = x.n; FC.saveConfig(); m.innerHTML = ''; $('fontb').textContent = x.n; }); if (!U.fonts) FC.library.fonts().then(function (F) { if (F.length) { U.fonts = L = F; if (m.innerHTML) go(); } }); },
     col: function (c) { cur().color = c; FC.saveConfig(); draw(); }, lab: function (n) { cur().label = n; FC.saveConfig(); draw(); },
     gd: function (i) { const w = G.remove(+i); cfg(true); toast('“' + w + '” saiu', 'Desfazer', function () { G.add(w); if (over.querySelector('.sheet')) cfg(true); }); },
   };
   document.addEventListener('click', function (e) { const b = e.target.closest('[data-a]'); if (!b) return; const r = b.dataset.a.split(':'), f = A[r.shift()]; f.apply(null, r.concat(b)); });
+  // onde esta o cursor, em palavras: Enter divide ali, e o "..." oferece o mesmo
+  let caret = { id: '', k: 0 }; const mark = function (t) { caret = { id: t.dataset.t, k: t.value.slice(0, t.selectionStart).trim().split(/\s+/).filter(Boolean).length }; };
+  ['keyup', 'mouseup'].forEach(function (n) { document.addEventListener(n, function (e) { if (e.target.dataset && e.target.dataset.t) mark(e.target); }); });
+  document.addEventListener('keydown', function (e) { const t = e.target; if (e.key !== 'Enter' || !t.dataset || !t.dataset.t) return; e.preventDefault(); if (U.job) return; mark(t); const f = byId(caret.id); if (f && caret.k > 0 && caret.k < f.ws.length) { t.blur(); A.split(caret.id, caret.k); } else t.blur(); });
+  // arrastar um efeito para trocar a ordem
+  function moveFx(i, to) { const L = cur().fx; if (to < 0 || to >= L.length || to === i) return; L.splice(to, 0, L.splice(i, 1)[0]); U.open = -1; FC.saveConfig(); paintFx(true); }
+  document.addEventListener('pointerdown', function (e) {
+    const g = e.target.closest('.grip'); if (!g || e.button) return; e.preventDefault(); const i = +g.dataset.g, was = U.open; if (was >= 0) { U.open = -1; paintFx(true); }
+    const E = Array.from(document.querySelectorAll('.fx')), me = E[i], R = E.map(function (x) { return x.getBoundingClientRect(); }), y0 = e.clientY, step = R[i].height + 6; let to = i; me.classList.add('drag');
+    const mv = function (v) { const d = Math.max(R[0].top - R[i].top, Math.min(R[R.length - 1].top - R[i].top, v.clientY - y0)), c = R[i].top + d + R[i].height / 2; to = i; R.forEach(function (r, k) { const m = r.top + r.height / 2; if (k < i && c < m + 8) to = Math.min(to, k); if (k > i && c > m - 8) to = Math.max(to, k); }); E.forEach(function (x, k) { x.style.transform = x === me ? 'translateY(' + d + 'px)' : k > i && k <= to ? 'translateY(' + -step + 'px)' : k < i && k >= to ? 'translateY(' + step + 'px)' : ''; }); };
+    const end = function (v) { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); me.classList.remove('drag'); E.forEach(function (x) { x.style.transform = ''; }); if (v.type === 'pointerup') moveFx(i, to); };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  });
+  document.addEventListener('keydown', function (e) { const g = e.target.closest && e.target.closest('.grip'), d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!g || !d) return; e.preventDefault(); const to = +g.dataset.g + d; moveFx(+g.dataset.g, to); const n = document.querySelector('.grip[data-g="' + to + '"]'); if (n) n.focus(); });
   let base = null; // fala em edicao: os tempos saem sempre do texto que estava antes de comecar a digitar
   document.addEventListener('focusin', function (e) { const id = e.target.dataset && e.target.dataset.t; if (id) { const f = byId(id); base = { id: id, a: f.a, b: f.b, ws: f.ws.slice() }; } });
   document.addEventListener('input', function (e) {
     const t = e.target, d = t.dataset;
     if (d.s) { t.style.setProperty('--v', t.value + '%'); t.nextElementSibling.textContent = t.value; const r = d.s.split(':'), s = cur(); if (r[0] === 'fx') s.fx[r[1]].p[r[2]] = +t.value; else s[r[0]] = +t.value; FC.saveConfig(); }
     else if (d.n) { const p = who(d.n), v = t.value.trim(); if (d.n[0] === 'A') { p.n = v || 'Faixa ' + d.n.slice(1); if (p.on === 2 && C.folks.EU) C.folks.EU.n = p.n; } else if (v) { p.n = v; delete p.auto; } FC.saveConfig(); if (U.tab === 1) list(); }
-    else if (d.t) { const f = byId(d.t); if (!f || !base) return; const ws = T.retime(base, t.value); if (ws.length) { f.ws = ws; P.save(); list(); const a = t.closest('.fi').querySelector('.ask'); if (a && !f.ws.some(T.doubt)) a.remove(); } }
+    else if (d.t) { const f = byId(d.t); if (!f || !base) return; const ws = T.retime(base, t.value); grow(t); if (ws.length) { ws.forEach(function (w, i) { const o = base.ws.find(function (x) { return x.a === w.a && x.b === w.b; }); if (o && w.t !== o.t && T.show(o.t, PLAIN()) === w.t) ws[i] = o; }); f.ws = ws; P.save(); list(); const a = t.closest('.fi').querySelector('.ask'); if (a && !f.ws.some(T.doubt)) a.remove(); } }
     else if (t.id === 'colp') { cur().color = t.value; FC.saveConfig(); } else if (t.id === 'qn') { cur().n = t.value.trim() || 'Sem nome'; FC.saveConfig(); const c = body.querySelector('.chip.on'); if (c) c.lastChild.textContent = cur().n; }
   });
   document.addEventListener('focusout', function (e) { // uma palavra corrigida a mao: oferece para lembrar
-    const id = e.target.dataset && e.target.dataset.t; if (!id || !base || base.id !== id) return; const f = byId(id), b = base; base = null; if (!f) return; if (!e.target.value.trim()) { e.target.value = T.text(f); return; }
+    const id = e.target.dataset && e.target.dataset.t; if (!id || !base || base.id !== id) return; const f = byId(id), b = base; base = null; if (!f) return; if (!e.target.value.trim()) { e.target.value = shownText(f); grow(e.target); return; }
     const D = f.ws.length === b.ws.length ? f.ws.map(function (w, i) { return [b.ws[i], w]; }).filter(function (x) { return T.norm(x[0].t) !== T.norm(x[1].t); }) : []; if (D.length !== 1) return;
     const from = T.bare(D[0][0].t), to = T.bare(D[0][1].t); if (to.length > 1 && D[0][0].p < 0.9) toast('Trocar “' + from + '” por “' + to + '” sempre que eu ouvir mal?', 'Lembrar', function () { G.learn(from, to); });
   });
+  // ---------- listas ----------
+  // A lista padrao do sistema as vezes abre fora do painel dentro do Premiere: aqui ela e desenhada pelo proprio painel.
+  let lst = null; const shut = function () { if (lst) { const e = lst.el; lst = null; e.classList.add('bye1'); e.classList.remove('drop1'); setTimeout(function () { e.remove(); }, 140); } };
+  function openList(s) { pop(s, Array.from(s.options).map(function (o) { return o.text; }), s.selectedIndex, function (i) { if (s.selectedIndex !== i) { s.selectedIndex = i; s.dispatchEvent(new Event('change', { bubbles: true })); } }); }
+  function pop(s, names, on, pick) { // s = quem abriu
+    if (lst && lst.s === s) { shut(); return; } shut(); s.focus();
+    const el = document.createElement('div'), b = s.getBoundingClientRect(); el.className = 'drop'; el.setAttribute('role', 'listbox');
+    names.forEach(function (o, i) { const x = document.createElement('button'); x.type = 'button'; x.textContent = o; x.setAttribute('role', 'option'); x.className = i === on ? 'on' : ''; x.addEventListener('click', function (e) { e.stopPropagation(); pickList(i); }); el.appendChild(x); });
+    document.body.appendChild(el); const w = Math.min(innerWidth - 12, Math.max(b.width, el.offsetWidth)), down = innerHeight - b.bottom - 10, up = b.top - 10, h = Math.min(el.scrollHeight + 2, Math.max(down, up)), low = down >= h || down >= up;
+    el.style.width = w + 'px'; el.style.maxHeight = h + 'px'; el.style.left = Math.max(6, Math.min(b.right - w, innerWidth - w - 6)) + 'px'; el.style.top = (low ? b.bottom + 4 : Math.max(6, b.top - 4 - h)) + 'px'; lst = { s: s, el: el, i: on, pick: pick }; if (el.children[on]) el.children[on].scrollIntoView({ block: 'nearest' });
+  }
+  function pickList(i) { const l = lst; shut(); l.pick(i); if (l.s.isConnected) l.s.focus(); }
+  document.addEventListener('mousedown', function (e) { const s = e.target.closest('select'); if (s) { e.preventDefault(); openList(s); } else if (lst && !e.target.closest('.drop') && !lst.s.contains(e.target)) shut(); });
+  document.addEventListener('keydown', function (e) {
+    const s = e.target.tagName === 'SELECT' ? e.target : null; if (!lst) { if (s && /^(Enter| |ArrowDown|ArrowUp|F4)$/.test(e.key)) { e.preventDefault(); openList(s); } return; }
+    if (e.key === 'Escape' || e.key === 'Tab') { shut(); if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); } return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (lst.i >= 0) pickList(lst.i); else shut(); return; }
+    const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const K = lst.el.children; K[lst.i] && K[lst.i].classList.remove('on'); lst.i = lst.i < 0 ? (d > 0 ? 0 : K.length - 1) : (lst.i + d + K.length) % K.length; K[lst.i].classList.add('on'); K[lst.i].scrollIntoView({ block: 'nearest' }); }
+  }, true);
+  document.addEventListener('scroll', function (e) { if (lst && e.target !== lst.el) shut(); }, true); window.addEventListener('resize', shut); window.addEventListener('blur', shut);
   document.addEventListener('change', function (e) {
     const t = e.target; if (t.dataset.w) { shot.tracks.find(function (x) { return x.id === t.dataset.w; }).clips.forEach(function (c) { if (c.guess) c.st = Math.min(+t.value, c.n - 1); }); FC.timeline.hush(); }
     if (t.dataset.n && t.dataset.n[0] === 'P' && !U.job) { const k = t.dataset.n, n = T.plain(who(k).n), o = Object.keys(C.folks).find(function (x) { return x !== k && T.plain(C.folks[x].n) === n; }); if (o) { together(k, o); return; } if (U.tab === 1) { const f = P.falas.find(function (x) { return x.id === U.sel; }); if (f) setTimeout(function () { if (node(f.id)) refresh(f.id); }, 0); } }
     if (t.dataset.o) { const k = C.tracks[t.dataset.o]; k.on = +t.value; if (k.on === 2) Object.keys(C.tracks).forEach(function (x) { if (C.tracks[x] !== k && C.tracks[x].on === 2) { C.tracks[x].on = 1; document.querySelectorAll('[data-o="' + x + '"]').forEach(function (e) { e.value = '1'; }); } }); FC.saveConfig(); t.closest('.trk').classList.toggle('off', !+t.value); }
-    if (t.id === 'tpl') { cur().tpl = t.value; FC.saveConfig(); tplView(); $('pvn').hidden = !far(cur()); }
+    if (t.dataset.who) { if (t.value === '+') A.newp(t.dataset.who); else A.who(t.dataset.who, t.value); }
+    if (t.dataset.q !== undefined) { byId(t.dataset.q).q = t.value; P.save(); refresh(t.dataset.q); }
   });
   document.addEventListener('submit', function (e) { e.preventDefault(); const v = $('gi').value.trim(); if (!v) return; if (G.add(v)) { cfg(true); $('gi').focus(); } else toast('Essa já está guardada'); });
 
@@ -290,11 +390,11 @@
   // o aviso espera a pessoa terminar o que esta fazendo
   function soon() { clearTimeout(askT); if (!newer || !up.hidden || later === newer.version) return; if (U.job || U.dl || over.innerHTML || FC.isField(document.activeElement)) askT = setTimeout(soon, 1500); else offer(); }
   function offer(err) {
-    if (!newer || updating) return; clearTimeout(askT); const t = String(newer.notes || '').slice(0, 600);
+    if (!newer || updating) return; clearTimeout(askT); up.classList.remove('out'); const t = String(newer.notes || '').slice(0, 600);
     up.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Atualização do ForeverCaption">' + LOGO + '<h2>Versão ' + esc(newer.version) + ' disponível</h2><small>Você está na ' + esc(FC.version) + '</small>' + (t ? '<p>' + esc(t) + '</p>' : '') + '<div class="bar"><i style="transform:scaleX(0)"></i></div><small class="ups' + (err ? ' bad' : '') + '">' + (err ? esc(err) : 'Pode atualizar com o Premiere aberto.') + '</small><div class="upa"><button class="btn">Depois</button><button class="btn p">' + (err ? 'Tentar de novo' : 'Atualizar agora') + '</button></div></div>';
     const B = up.querySelectorAll('button'); B[0].addEventListener('click', notNow); B[1].addEventListener('click', update); up.hidden = false; B[1].focus();
   }
-  function notNow() { if (updating) return; if (newer) later = newer.version; up.hidden = true; }
+  function notNow() { if (updating) return; if (newer) later = newer.version; if (!up.hidden) { up.classList.add('out'); setTimeout(function () { up.classList.remove('out'); up.hidden = true; }, 200); } }
   async function update() {
     if (updating || !newer) return; if (U.job || U.dl) { toast('Espere terminar primeiro'); return; } updating = true; E.stop(); up.firstChild.classList.add('run'); const m = up.querySelector('.ups'), bar = up.querySelector('.bar i'); m.classList.remove('bad');
     try { const r = await FC.updater.apply(newer, function (t, f) { m.textContent = t; bar.style.transform = 'scaleX(' + f + ')'; }); FC.log('atualizado para ' + newer.version); reload(r.restart); } catch (e) { updating = false; FC.log('atualizar', why(e)); offer('Não deu para atualizar: ' + why(e) + '.'); }

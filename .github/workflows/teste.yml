@@ -24,6 +24,7 @@ jobs:
           for f in extension/js/*.js release/*.js release/motor/*.js test/*.js; do node --check "$f"; done
           npx --yes acorn@8 --ecma3 --silent extension/jsx/host.jsx
           node test/texto.js
+          node test/mogrt.js
       - name: Motor ja montado?
         id: motor
         uses: actions/cache/restore@v4
