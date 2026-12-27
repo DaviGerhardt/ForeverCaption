@@ -10,13 +10,19 @@ c = T.correct(W('isso é muito útil para mim', 0), G); ok(!c.some(T.doubt) && t
 const normal = 'eu acho que ele foi para casa porque estava muito cansado de jogar com a gente ontem de noite e a mãe dele ligou'; c = T.correct(W(normal, 0), G); ok(tx(c) === normal && !c.some(T.doubt), 'portugues normal passa intacto');
 c = T.correct(W('revimpt chegou', 0, 0.3, 0.5), G); ok(c[0].s === 'revmpt', 'parecido com palavra da pessoa: sugere', c[0].s);
 ok(T.correct(W('gastou a útil', 0, 0.3, 0.6), T.glossary({ pack: VAL, learned: { 'útil': 'ult' } }))[2].t === 'ult', 'correcao aprendida entra sozinha quando ha duvida');
-ok(T.prompt(G).length < 460 && /Sage/.test(T.prompt(G)) && /revmpt/.test(T.prompt(T.glossary({ words: Array.from({ length: 200 }, (_, i) => 'palavra' + i).concat('revmpt'), pack: VAL }))), 'dica do Whisper curta e com as palavras da pessoa', T.prompt(G).length);
+ok(T.prompt(G).length < 520 && /Sage/.test(T.prompt(G)) && /revmpt/.test(T.prompt(T.glossary({ words: Array.from({ length: 200 }, (_, i) => 'palavra' + i).concat('revmpt'), pack: VAL }))), 'dica do Whisper curta e com as palavras da pessoa', T.prompt(G).length);
 ok(tx(T.correct(W('isso é muito crinje bro', 0), G)) === 'isso é muito cringe bro', 'ingles escrito de ouvido vira a palavra certa');
 c = T.correct(W('literally muito random', 0, 0.3, 0.4), G); ok(!T.doubt(c[0]) && !T.doubt(c[2]), 'ingles conhecido nao vira duvida');
 c = T.correct(W('aquele homem fez um molho', 0, 0.3, 0.8), G); ok(!c.some(T.doubt), 'palavra comum em portugues nao vira termo de jogo');
 const vs = (s) => tx(T.correct(W(s, 0), G)); ok(vs('foi um v três, depois 1 vs 5!') === 'foi 1v3, depois 1v5!' && vs('ganhei um V3 e depois um V5.') === 'ganhei 1v3 e depois 1v5.' && vs('ganhei o 1vs2') === 'ganhei o 1v2', '1v1 ate 1v5', vs('foi um v três, depois 1 vs 5!')); ok(vs('um contra três, placar 2x1, um vê o outro') === 'um contra três, placar 2x1, um vê o outro', 'o que nao e 1v3 fica como foi dito');
 ok(vs('six seven, omega lul, que rage bait') === '6-7, omegalul, que ragebait', 'memes: 6-7, omegalul, ragebait', vs('six seven, omega lul, que rage bait'));
 ok(T.show('6-7!', { cas: 0 }) === '6-7' && T.show('1v3', { cas: 2 }) === '1V3', 'memes na legenda');
+const cx = (s, g) => tx(T.correct(W(s, 0, 0.3, 0.9), g || G));
+ok(cx('não tem resto não tem resto, mano') === 'não tem ress não tem ress, mano' && cx('não tenho resto!') === 'não tenho ress!', 'caso real: "não tem ress"');
+ok(cx('não tem resto de comida, o resto do time foi') === 'não tem resto de comida, o resto do time foi', '"resto" de verdade fica');
+ok(cx('resso o pai, usa o res e dá slou') === 'ressou o pai, usa o ress e dá slow', 'ress, ressou, slow'); ok(cx('ele rezou muito') === 'ele rezou muito', '"rezou" de verdade fica');
+c = T.correct(W('usa o orbe de lentidam', 0, 0.3, 0.4), G); ok(c[4].s === 'lentidão', 'habilidade em portugues: sugere', c[4].s); c = T.correct(W('perdi o foco e a bateria', 0, 0.3, 0.9), G); ok(tx(c) === 'perdi o foco e a bateria' && !c.some(T.doubt), 'habilidade com nome comum nao mexe na frase');
+c = T.correct(W('guarda para o round', 0, 0.3, 0.4), G); ok(!c.some((w) => w.s), 'palavra curta comum nao ganha sugestao boba'); 
 // muletas
 const cl = (s) => tx(T.clean(W(s, 0))); ok(cl('É... foi, hum, estratégia.') === 'foi, estratégia.' && cl('eu eu acho que que sim') === 'eu acho que sim', 'tira muletas e gagueira', cl('É... foi, hum, estratégia.'));
 ok(cl('é bom, calma, calma, não não não') === 'é bom, calma, calma, não não não', 'nao tira o que e enfase');

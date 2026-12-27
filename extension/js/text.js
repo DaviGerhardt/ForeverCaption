@@ -27,25 +27,26 @@
 
   // opts: { words:[termos da pessoa], pack: pacote ou null, learned:{errado: certo} }
   T.glossary = function (opts) {
-    const pack = opts.pack || { terms: [], hint: [], sure: {}, maybe: {} };
+    const pack = opts.pack || { terms: [], talk: '', sure: {}, maybe: {} };
     const mine = (opts.words || []).map(String).filter(Boolean), all = mine.concat(pack.terms);
-    const exact = {}, bySound = [], sure = Object.assign({}, pack.sure), maybe = Object.assign({}, pack.maybe), learned = opts.learned || {};
+    const exact = {}, bySound = [], phrases = [], sure = Object.assign({}, pack.sure), maybe = Object.assign({}, pack.maybe), learned = opts.learned || {};
     const seen = {};
     all.forEach((t) => { const k = norm(t); if (seen[k]) return; seen[k] = 1; exact[k] = t; if (t.length >= 4 && !/\s/.test(t)) bySound.push([sound(t), t]); });
-    return { exact, bySound, sure, maybe, learned, mine, hint: pack.hint };
+    all.forEach((t) => { const p = t.split(' '); if (p.length > 1 && t.length >= 8) phrases.push([sound(t), p]); });
+    (pack.known || []).forEach((t) => { if (!exact[norm(t)]) exact[norm(t)] = t; });
+    return { exact, bySound, phrases, sure, maybe, learned, mine, context: pack.context || [], talk: pack.talk || '' };
   };
 
   // Dica para o Whisper. Ele so usa os ultimos ~224 pedacos de palavra, entao cabe pouco:
-  // primeiro o pacote, por ultimo (o que mais pesa) as palavras da pessoa.
+  // primeiro as frases do pacote, por ultimo (o que mais pesa) as palavras da pessoa.
   T.prompt = function (g, max) {
-    max = max || 420;
-    const keep = [], seen = {}; let n = 0;
-    for (const w of g.mine.slice().reverse().concat(g.hint)) {
-      const k = norm(w); if (seen[k]) continue;
-      if (n + w.length + 2 > max) continue;
+    max = max || 520;
+    const keep = [], seen = {}, talk = g.talk || ''; let n = talk.length;
+    for (const w of g.mine.slice().reverse()) {
+      const k = norm(w); if (seen[k] || n + w.length + 2 > max) continue;
       seen[k] = 1; keep.unshift(w); n += w.length + 2;
     }
-    return keep.length ? 'Mano, tá gravando? ' + keep.join(', ') + '.' : '';
+    return (talk + (keep.length ? ' ' + keep.join(', ') + '.' : '')).trim();
   };
 
   const wear = (from, to) => { // mantem a pontuacao de fora: "seige," -> "Sage,"
@@ -86,12 +87,21 @@
       else if (g.exact[k]) { const to = g.exact[k]; if (/[A-Z]/.test(to)) w.t = wear(w.t, to); w.p = Math.max(w.p, LOW + 0.01); }
       else if (g.sure[k]) { w.t = wear(w.t, g.sure[k]); w.p = Math.max(w.p, 0.8); }
       else if (g.maybe[k] && w.p < 0.65) w.s = g.maybe[k];
-      else if (w.p < 0.6 && k.length >= 3) { // parecido com um termo do glossario, so quando o Whisper ja estava em duvida
+      else if (w.p < 0.6 && k.length >= 3 && k !== 'queria') { // parecido com um termo do glossario, so quando o Whisper ja estava em duvida
         const s = sound(w.t); let best = null, bd = 9;
-        if (s.length >= 3) for (const [bs, t] of g.bySound) { const d = lev(s, bs) / Math.max(s.length, bs.length); if (d < bd) { bd = d; best = t; } }
-        if (best && bd <= 0.26) w.s = best;
+        if (s.length >= 3) for (const [bs, t] of g.bySound) { const n = Math.max(s.length, bs.length), d = lev(s, bs) / n; if (n < 5 && d) continue; if (d < bd) { bd = d; best = t; } }
+        if (best && bd <= 0.21) w.s = best;
       }
       out.push(w);
+    }
+    for (let i = 1; i < out.length; i++) for (const c of g.context) { // "nao tem resto" no fim da frase
+      const w = out[i], nx = out[i + 1];
+      if (norm(w.t) === c.word && c.before.test(norm(out[i - 1].t)) && !END.test(out[i - 1].t) && !g.learned[c.word] && (!nx || END.test(w.t) || nx.a - w.b > 0.35 || norm(nx.t) === 'não')) { w.t = wear(w.t, c.to); w.p = Math.max(w.p, 0.8); delete w.s; }
+    }
+    for (const [ps, p] of g.phrases) for (let i = 0; i + p.length <= out.length; i++) { // "orbe de lentidao": sugere a palavra que saiu parecida
+      const L = out.slice(i, i + p.length); if (!L.some((w) => w.p < 0.6 && !w.s)) continue;
+      const s = sound(L.map((w) => bare(w.t)).join(' ')); if (Math.abs(s.length - ps.length) > 2 || lev(s, ps) / ps.length > 0.2) continue;
+      L.forEach((w, k) => { if (w.p < 0.6 && !w.s && plain(w.t) !== plain(p[k]) && plain(p[k]).length > 3) w.s = p[k]; });
     }
     return out;
   };

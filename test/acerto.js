@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), FC = require('./node.js')(), E
 FC.config.model = process.env.MODELO || 'preciso'; FC.paths.models = process.env.FC_MODELOS; if (process.env.SEM_PACOTE) window.FC_WORDS = null;
 (async () => {
   const tracks = process.argv.slice(2).map((f, i) => ({ id: 'A' + (i + 1), pcm: S.readWav(fs.readFileSync(f)), t0: 0 })), end = Math.max(...tracks.map((t) => t.pcm.length / 16000));
-  let t = Date.now(); const m = await E.warm(); console.log('pronto em ' + ((Date.now() - t) / 1000).toFixed(1) + ' s (' + m.gpu + ')'); let first = 0; t = Date.now();
+  let t = Date.now(); const m = await E.warm(); console.log('pronto em ' + ((Date.now() - t) / 1000).toFixed(1) + ' s (' + m.gpu + ')'); if (process.env.CHEIO) m.big = true; let first = 0; t = Date.now(); // CHEIO=1: como numa placa dedicada
   const r = await E.transcribe({ tracks, from: 0, to: end, glossary: FC.gloss.get() }, () => { first = first || Date.now() - t; }, () => {}).p;
   console.log(r.voice.toFixed(1) + ' s de voz em ' + r.sec.toFixed(1) + ' s; primeira fala em ' + (first / 1000).toFixed(1) + ' s');
   r.falas.forEach((f) => console.log(f.w, f.a.toFixed(2), '-', f.b.toFixed(2), f.ws.map((w) => (T.doubt(w) ? '[' + w.t + (w.s ? '>' + w.s : '') + ']' : w.t)).join(' ')));

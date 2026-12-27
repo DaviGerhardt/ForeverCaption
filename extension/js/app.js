@@ -34,7 +34,7 @@
   }
   function v0() {
     const L = people(), d = U.last;
-    return getCard() + '<div>' + goBtn() + (FC.timeline.ready ? '<div style="margin-top:8px">' + sw('flip:direct', C.direct, 'Aplicar direto', 'A legenda já entra na timeline com o seu estilo') + '</div>' : '<p class="note">Versão de teste: escolha os arquivos de som, um por pessoa. A timeline do Premiere entra na próxima etapa.</p>') + '</div>' +
+    return getCard() + '<div>' + goBtn() + (FC.timeline.ready ? '<div style="margin-top:8px">' + sw('flip:direct', C.direct, 'Aplicar direto', 'A legenda já entra na timeline com o seu estilo') + '</div>' : '<p class="note">Versão de teste: o botão abre uma janela para você escolher os áudios, um por pessoa. Ele ainda não lê a timeline.</p>') + '</div>' +
       (d && !U.job ? '<div class="done"><span>' + d.n + (d.n === 1 ? ' fala' : ' falas') + ' em ' + sec(d.sec) + ' segundos</span>' + (d.n ? '<button class="btn" data-a="tab:1">Revisar</button>' : '') + '</div>' : '') +
       (L.length ? '<div><h2>Quem fala em cada faixa</h2>' + L.map(function (id) { const t = who(id); return '<div class="trk ' + (t.on ? '' : 'off') + '"><em>' + id + '</em><input data-n="' + id + '" value="' + esc(t.n) + '" maxlength="24" aria-label="Nome da faixa ' + id + '"><select data-o="' + id + '" aria-label="Uso da faixa ' + id + '"><option value="1"' + (t.on ? ' selected' : '') + '>Transcrever</option><option value="0"' + (t.on ? '' : ' selected') + '>Ignorar</option></select></div>'; }).join('') + '</div>' : '') +
       '<div><h2>Palavras por vez</h2>' + seg('words', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, 'Frase']]) + '</div><div><h2>Letras</h2>' + seg('cas', [[0, 'minúsculo'], [1, 'Como falado'], [2, 'MAIÚSCULO']]) + '</div>';
