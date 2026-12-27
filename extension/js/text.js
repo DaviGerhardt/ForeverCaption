@@ -201,7 +201,7 @@
     const out = [];
     falas.forEach((f) => {
       const ws = o.mul ? T.clean(f.ws) : f.ws; let c = [];
-      const push = () => { if (!c.length) return; const t = c.map((w) => T.show(w.t, o)).filter(Boolean).join(' '); if (t) out.push({ a: c[0].a, b: c[c.length - 1].b, t, w: f.w, q: f.q || '', f: f.id }); c = []; };
+      const push = () => { if (!c.length) return; const k = c.map((w) => ({ t: T.show(w.t, o), a: w.a })).filter((x) => x.t), t = k.map((x) => x.t).join(' '); if (t) out.push({ a: c[0].a, b: c[c.length - 1].b, t, ks: k, w: f.w, q: f.q || '', f: f.id }); c = []; };
       ws.forEach((w) => {
         const l = c[c.length - 1];
         if (l && (c.length >= (o.words > 5 ? 99 : Math.max(1, o.words)) || (o.words <= 5 && (w.a - l.b > 0.32 || (/[.!?…]$/.test(l.t) && w.a - l.b > 0.05))))) push();

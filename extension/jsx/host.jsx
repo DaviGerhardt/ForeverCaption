@@ -92,6 +92,27 @@ function fc_capRemove(from, to) {
         return "OK|" + n;
     } catch (e) { return fc_err(e); }
 }
+// as legendas do ForeverCaption deste trecho: faixa, inicio, fim, nome
+function fc_capList(from, to) {
+    try {
+        var seq = app.project.activeSequence, out = [], i, j, c; if (!seq) return "ERR|Abra uma sequência na timeline primeiro";
+        for (i = 0; i < seq.videoTracks.numTracks; i++) for (j = 0; j < seq.videoTracks[i].clips.numItems; j++) { c = seq.videoTracks[i].clips[j]; if (fc_mine(c) && c.start.seconds < Number(to) && c.end.seconds > Number(from)) out.push([i, c.start.seconds, c.end.seconds, encodeURIComponent(c.name)].join("\t")); }
+        return "OK|" + out.join("\n");
+    } catch (e) { return fc_err(e); }
+}
+// tira so estas. rows: faixa e inicio, uma por linha
+function fc_capDrop(rows) {
+    try {
+        var seq = app.project.activeSequence, L = String(rows).split("\n"), W = {}, n = 0, i, j, k, c, C;
+        for (i = 0; i < L.length; i++) { c = L[i].split("\t"); (W[c[0]] = W[c[0]] || []).push(Number(c[1])); }
+        for (k in W) if (W.hasOwnProperty(k)) { C = seq.videoTracks[Number(k)].clips; for (j = C.numItems - 1; j >= 0; j--) if (fc_mine(C[j])) for (i = 0; i < W[k].length; i++) if (Math.abs(C[j].start.seconds - W[k][i]) < 0.002) { C[j].remove(false, false); n++; break; } }
+        return "OK|" + n;
+    } catch (e) { return fc_err(e); }
+}
+// as faixas onde as outras legendas ja estao
+function fc_capBase(base, need) {
+    try { var seq = app.project.activeSequence; if (seq.videoTracks.numTracks < Number(base) + Number(need)) return "ERR|A faixa das legendas não está mais lá"; return "OK|" + Number(base) + "\t" + seq.timebase; } catch (e) { return fc_err(e); }
+}
 // tira so a legenda que comeca neste instante, nesta faixa
 function fc_capUndo(track, a) {
     try {

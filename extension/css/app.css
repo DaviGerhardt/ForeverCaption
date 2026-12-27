@@ -76,7 +76,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:17px;heigh
 input[type=range]::-moz-range-thumb{width:17px;height:17px;border:0;border-radius:50%;background:#e7e9ed}
 .ln{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;align-items:center;min-height:48px;color:#c3c8d1}
 .sws{display:flex;gap:7px;flex-wrap:wrap}.sws button{width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}.sws button.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
-.sws.lb button{border-radius:7px;width:26px;height:26px}
+.sws .no{background:none;color:var(--muted);font-size:18px;line-height:1}.sws.lb button{border-radius:7px;width:26px;height:26px}
 input[type=color]{width:28px;height:28px;padding:0;border:0;border-radius:50%;overflow:hidden;background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);cursor:pointer}input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:0;opacity:0}
 .fx{border-radius:12px;background:var(--card);margin-bottom:6px;animation:rise .34s var(--ease) both}
 .fxh{display:flex;align-items:center;padding-right:10px}
@@ -130,3 +130,4 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .f.on.tk .fh p{display:block}textarea:focus-visible,.name:focus-visible,.menu input:focus-visible{outline:none;box-shadow:0 0 0 1.5px var(--accent)}
 .menu{position:relative}.menu .mx{position:absolute;right:7px;top:7px;width:36px;height:36px;padding:0;display:grid;place-items:center}.menu .mx+.ls{margin-top:0}#addm input,#tplm input,#fontm input{padding-right:46px}
 .menu.shutm{overflow:hidden;pointer-events:none;opacity:0;margin-top:0;padding-top:0;padding-bottom:0;animation:none;transition:height .2s var(--ease),opacity .16s,margin .2s,padding .2s}
+.help{max-height:calc(100vh - 40px);overflow:auto}.help ol{list-style:none;counter-reset:n;margin:14px 0;padding:0;display:grid;gap:14px;text-align:left}.help li{counter-increment:n;display:grid;grid-template-columns:26px 1fr;column-gap:10px}.help li:before{content:counter(n);grid-row:1/3;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#0b0d12;font-weight:700;font-size:13px;display:grid;place-items:center}.help li strong{line-height:26px}.help li span{color:var(--muted);font-size:13px;line-height:1.45}

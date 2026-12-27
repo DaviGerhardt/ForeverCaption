@@ -16,7 +16,7 @@
   const fx = function (k, on, p) { return { k: k, on: on ? 1 : 0, p: p || (FC.FX[k] || { p: [] }).p.map(function (x) { return x[1]; }) }; };
   FC.FX = { pop: { n: 'Pop in', p: [['Força', 55], ['Duração', 35]] }, wave: { n: 'Wave warp', p: [['Altura', 35], ['Largura', 45], ['Velocidade', 50]] }, trem: { n: 'Tremidinha', p: [['Força', 40], ['Velocidade', 55]] } };
   FC.newFx = fx;
-  FC.style = function (n, o) { return Object.assign({ n: n, tpl: '', font: 'Segoe UI Bold', size: 46, color: '#ffffff', stroke: 0, shadow: 60, y: 20, label: 'Iris', fx: [fx('pop', 1), fx('wave', 0), fx('trem', 0)] }, o); };
+  FC.style = function (n, o) { return Object.assign({ n: n, tpl: '', font: 'Segoe UI Bold', size: 46, color: '#ffffff', stroke: 0, shadow: 60, y: 20, label: 'Iris', lit: '', fx: [fx('pop', 1), fx('wave', 0), fx('trem', 0)] }, o); };
   const defaults = {
     model: 'preciso', keep: 1, direct: 1, words: 3, cas: 0, punc: 0, mul: 0, cens: 0, vert: 0,
     tracks: {},   // { A1: { n: nome, on: 1 } }
@@ -49,6 +49,8 @@
     if (!c.styles[id]) { const u = {}; Object.keys(c.folks).concat(Object.keys(c.tracks)).forEach(function (y) { if (c.styles[y]) u[c.styles[y].color] = 1; }); let i = id === 'EU' ? 0 : COLORS.findIndex(function (x) { return !u[x]; }); if (i < 0) i = Object.keys(c.folks).length % 6; c.styles[id] = FC.style('', { color: COLORS[i], label: LABELS[i] }); }
     return c.folks[id];
   };
+  // tamanho e efeitos: 1 = os do painel, 0 = os do template. Estilo rapido ja nasce com os dele
+  FC.own = function (k) { const s = c.styles[k] || {}; return s.own === undefined ? (k[0] === 'q' && !s.tpl ? 1 : 0) : s.own; };
   FC.quick = function () { return Object.keys(c.styles).filter(function (k) { return k[0] === 'q'; }); };
 
   // ---------- glossario ----------
@@ -67,11 +69,12 @@
   FC.project = {
     get falas() { return data.falas; }, set falas(v) { data.falas = v; FC.project.save(); },
     get name() { return name; },
+    get put() { return data.put; }, set put(v) { data.put = v; FC.project.save(); }, // o que esta na timeline: { base, L: [{ a, b, l, k }] }
     open: function (p) { // '' = projeto ainda nao salvo no Premiere
       const f = path.join(FC.paths.projects, crypto.createHash('md5').update(String(p || 'sem projeto').toLowerCase()).digest('hex').slice(0, 16) + '.json');
       if (f === file) return false;
       FC.project.flush(); file = f; name = p ? String(p).split(/[\\/]/).pop() : ''; const d = load(f);
-      data = { path: p || '', falas: Array.isArray(d.falas) ? d.falas.filter(function (x) { return x && Array.isArray(x.ws) && x.ws.length && x.w; }) : [] };
+      data = { path: p || '', falas: Array.isArray(d.falas) ? d.falas.filter(function (x) { return x && Array.isArray(x.ws) && x.ws.length && x.w; }) : [], put: d.put && Array.isArray(d.put.L) ? d.put : null };
       return true;
     },
     save: function () { clearTimeout(pt); pt = setTimeout(FC.project.flush, 400) || 1; },

@@ -105,12 +105,17 @@
     const s = cur(), L = U.tpls || (U.tpls = FC.library.templates()), P1 = styles();
     return '<div class="pv ' + (C.vert ? 'v' : '') + '"><div class="box" id="pvb">' + (C.vert ? '<div class="safe" title="Aqui ficam os botões do TikTok. É só um aviso, não aparece no vídeo."></div>' : '') + '<div class="cap" id="pvc"></div></div><div class="nt" id="pvn"' + (far(s) ? '' : ' hidden') + '>Prévia aproximada</div><div class="rt"><button data-a="vert:0" class="' + (C.vert ? '' : 'on') + '">16:9</button><button data-a="vert:1" class="' + (C.vert ? 'on' : '') + '">9:16</button></div></div>' +
       '<div>' + (P1.length ? '<h2>Estilo de cada pessoa</h2><div class="r" style="margin-bottom:14px">' + P1.map(chip).join('') + '</div>' : '') + '<h2>Estilos rápidos</h2><div class="r">' + FC.quick().map(chip).join('') + '<button class="chip" data-a="newq">+ Novo</button></div>' + (U.sty[0] === 'q' ? '<div class="r" style="flex-wrap:nowrap;margin-top:10px"><input class="name" id="qn" value="' + esc(s.n) + '" maxlength="24" aria-label="Nome do estilo"><button class="btn" data-a="delq">Apagar</button></div>' : '') + '</div>' +
-      '<div><h2>Template</h2><button class="pick" id="tplb" data-a="tpls" data-m="tplm">' + esc(tplName(s, L)) + '</button><div id="tplm"></div><div id="tplv"></div></div>' +
-      '<div><h2>Efeitos</h2><p class="note" style="margin:-4px 2px 10px">Por enquanto só na prévia. Na timeline vale o visual do template.</p><div id="fxs">' + fxs(s) + '</div><div id="add"><button class="btn" style="width:100%" data-a="add" data-m="addm">+ Preset do Premiere</button><div id="addm"></div></div></div>' +
+      '<div><h2>Template</h2><button class="pick" id="tplb" data-a="tpls" data-m="tplm">' + esc(tplName(s, L)) + '</button><div id="tplm"></div><div id="tplv"></div>' + (L.length ? '' : '<p class="note">Nenhum template no seu Premiere ainda. Leva 1 minuto para criar o primeiro.</p>') + '<button class="btn" data-a="help:tpl" style="width:100%;margin-top:10px">Como criar o meu template</button></div>' +
+      '<div><h2>Palavra acendendo</h2><div class="ln"><span>Cor da palavra dita</span><div class="sws"><button data-a="lit:" class="no ' + (s.lit ? '' : 'on') + '" title="Desligada" aria-label="Sem palavra acendendo">×</button>' + LIT.map(function (c) { return '<button data-a="lit:' + c + '" class="' + (s.lit === c ? 'on' : '') + '" style="background:' + c + '" aria-label="Acender em ' + c + '"></button>'; }).join('') + '</div></div></div>' +
+      '<div><h2>Tamanho e efeitos</h2>' + ownSeg() + '<p class="note" id="ownn" style="margin-bottom:10px">' + ownNote() + '</p><div id="fxs">' + fxs(s) + '</div><div id="add"><button class="btn" style="width:100%" data-a="add" data-m="addm">+ Preset do Premiere</button><div id="addm"></div></div></div>' +
       '<div><h2>Texto</h2><div class="ln"><span>Fonte</span><button class="pick" id="fontb" data-a="fonts" data-m="fontm">' + esc(s.font) + '</button></div><div id="fontm"></div><div class="ln"><span>Cor</span><div class="sws">' + ['#ffffff', '#ffe03d', '#8fd8ff', '#ff4d4d', '#8df0a8', '#ff9ad5'].map(function (c) { return '<button data-a="col:' + c + '" class="' + (s.color === c ? 'on' : '') + '" style="background:' + c + '" aria-label="Cor ' + c + '"></button>'; }).join('') + '<input type="color" id="colp" value="' + s.color + '" aria-label="Outra cor"></div></div>' +
       sl('size', 'Tamanho', s.size) + sl('stroke', 'Contorno', s.stroke) + sl('shadow', 'Sombra', s.shadow) + sl('y', 'Altura', s.y) +
       '<div class="ln"><span>Label</span><div class="sws lb">' + Object.keys(LABEL).map(function (n) { return '<button data-a="lab:' + n + '" class="' + (s.label === n ? 'on' : '') + '" style="background:' + LABEL[n] + '" title="' + n + '" aria-label="Label ' + n + '"></button>'; }).join('') + '</div></div></div>';
   }
+  const LIT = ['#ffe03d', '#8df0a8', '#8fd8ff', '#ff4d4d', '#ff9ad5'];
+  const ownSeg = function () { const o = FC.own(U.sty); return '<div class="seg" id="ownb" style="--n:2;--i:' + (o ? 1 : 0) + '">' + ['Do template', 'Do painel'].map(function (n, i) { return '<button data-a="own:' + i + '" class="' + (o === i ? 'on' : '') + '">' + n + '</button>'; }).join('') + '</div>'; };
+  const ownNote = function () { return FC.own(U.sty) ? 'Na timeline entram estes efeitos e o tamanho. Fonte, contorno, sombra e altura são os do template.' : 'Na timeline vale o que está no template. Mexeu aqui, passa a valer o do painel.'; };
+  function own(v) { const s = cur(); if (FC.own(U.sty) === v) return; s.own = v; FC.saveConfig(); const g = $('ownb'); if (!g) return; g.style.setProperty('--i', v); Array.from(g.children).forEach(function (b, i) { b.classList.toggle('on', i === v); }); $('ownn').textContent = ownNote(); }
   const GRIP = '<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="2" cy="3" r="1.400"/><circle cx="8" cy="3" r="1.400"/><circle cx="2" cy="8" r="1.400"/><circle cx="8" cy="8" r="1.400"/><circle cx="2" cy="13" r="1.400"/><circle cx="8" cy="13" r="1.400"/></svg>', X = '<svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l8 8M11 3l-8 8"/></svg>';
   // os efeitos do plugin ficam sempre na lista (a chave liga e desliga); so preset adicionado pela pessoa pode sair dela
   const whole = function (s) { Object.keys(FX).forEach(function (k) { if (!s.fx.some(function (f) { return f.k === k; })) s.fx.push(FC.newFx(k, 0)); }); return s; };
@@ -132,7 +137,7 @@
     if (!cls) body.querySelectorAll('.fx,.done,.get').forEach(function (e) { e.style.animation = 'none'; });
     if (U.tab === 1) list(!!cls); if (U.tab === 2) tplView(); if (y) body.querySelector('.view').scrollTop = y;
   }
-  function foot() { return U.put ? '<div class="foot"><button class="btn" data-a="noput" id="putb">' + putText() + '</button></div>' : FC.timeline.ready && !U.job && P.falas.length && U.tab === 1 ? '<div class="foot"><button class="btn p" data-a="apply">Aplicar na timeline</button></div>' : ''; }
+  function foot() { return U.put ? '<div class="foot"><button class="btn" data-a="noput" id="putb">' + putText() + '</button></div>' : FC.timeline.ready && !U.job && P.falas.length && U.tab ? '<div class="foot"><button class="btn p" data-a="apply">Aplicar na timeline</button></div>' : ''; }
   function putText() { return U.put.n ? 'Aplicando ' + U.put.n + ' de ' + U.put.of + ' · Cancelar' : 'Preparando as legendas'; }
   function go(i) { if (i === U.tab) return; const d = i > U.tab ? 'vl' : 'vr'; U.tab = i; U.open = -1; $('tabs').style.setProperty('--i', i); Array.from($('tabs').children).forEach(function (b, j) { b.classList.toggle('on', i === j); }); draw(d); }
   let tt = 0; function toast(m, act, fn) { const s = $('toast').firstChild; s.textContent = m; if (act) { const b = document.createElement('button'); b.textContent = act; b.addEventListener('click', function () { $('toast').classList.remove('on'); fn(); }); s.appendChild(b); } $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { $('toast').classList.remove('on'); }, act ? 6000 : 2400); }
@@ -233,21 +238,26 @@
   const colorOf = function (f) { const q = f.q && C.styles[f.q], s = q || C.styles[f.w]; return s.tpl || s.color === '#ffffff' ? '' : s.color; };
   async function apply() {
     if (U.put || U.job || !P.falas.length) return; const L = U.tpls = FC.library.templates(), ok = {}; L.forEach(function (t) { ok[t.file] = 1; });
-    if (!L.length) { notice('Falta um template', 'Não achei nenhum template no seu Premiere. Faça um texto do seu jeito na timeline, clique nele com o botão direito e escolha Exportar como modelo de gráficos com movimento. Ele aparece aqui sozinho.'); return; }
+    if (!L.length) { A.help('tpl'); return; }
     const miss = {}; P.falas.forEach(function (f) { who(f.w); if (!ok[tplOf(f)]) miss[f.w] = 1; });
     if (Object.keys(miss).length) { choose(L, Object.keys(miss)); return; }
     const by = {}; P.falas.forEach(function (f) { by[f.id] = f; });
-    const list = T.captions(P.falas, opts()).map(function (c) { const f = by[c.f], q = f.q && C.styles[f.q]; return { a: c.a, b: c.b, t: c.t, l: c.l, up: c.l, w: f.w, tpl: tplOf(f), label: (q || C.styles[f.w]).label, color: colorOf(f) }; }); if (!list.length) { toast('Não tem texto para aplicar'); return; }
+    const list = T.captions(P.falas, opts()).map(function (c) { const f = by[c.f], q = f.q && C.styles[f.q]; return { a: c.a, b: c.b, t: c.t, l: c.l, up: c.l, w: f.w, tpl: tplOf(f), label: (q || C.styles[f.w]).label, color: colorOf(f), ks: c.ks, lit: (q || C.styles[f.w]).lit || '', size: FC.own(q ? f.q : f.w) ? (q || C.styles[f.w]).size / 46 : 1, fx: FC.own(q ? f.q : f.w) ? (q || C.styles[f.w]).fx.filter(function (x) { return FX[x.k]; }).map(function (x) { return { k: x.k, on: x.on, p: x.p }; }) : null }; }); if (!list.length) { toast('Não tem texto para aplicar'); return; }
     const W = []; list.forEach(function (c) { if (W.indexOf(c.w) < 0) W.push(c.w); }); if (W.length < 6) list.forEach(function (c) { c.l = W.indexOf(c.w); }); // uma faixa para cada pessoa: da para selecionar e pintar todas dela de uma vez
     const from = list[0].a, to = list.reduce(function (m, c) { return Math.max(m, c.b); }, 0);
-    try { const n = await FC.timeline.old(from, to); if (n) ask('Trocar as legendas desse trecho?', (n === 1 ? 'Já tem 1 legenda' : 'Já tem ' + n + ' legendas') + ' do ForeverCaption aqui. Só elas saem; o resto da timeline não muda.', 'Trocar', function () { place(list, from, to, true); }); else place(list, from, to, false); }
+    try {
+      const D = await FC.timeline.diff(list, P.put, from, to), n = D.has, m = Math.max(D.list.length, D.out.length);
+      if (n && !m) { toast('Já está tudo igual na timeline'); return; }
+      if (D.keep && D.list.length <= list.length / 2) { ask(m === 1 ? 'Atualizar 1 legenda?' : 'Atualizar ' + m + ' legendas?', 'As outras ' + D.keep + ' já estão iguais na timeline e ficam como estão.', 'Atualizar', function () { place(list, from, to, true, D); }); return; }
+      if (n) ask('Trocar as legendas desse trecho?', (n === 1 ? 'Já tem 1 legenda' : 'Já tem ' + n + ' legendas') + ' do ForeverCaption aqui. Só elas saem; o resto da timeline não muda.', 'Trocar', function () { place(list, from, to, true); }); else place(list, from, to, false); }
     catch (e) { notice('Não deu para aplicar', big(why(e)) + '.'); }
   }
-  async function place(list, from, to, swap) {
-    if (U.put) return; const me = U.put = { n: 0, of: list.length, stop: false }, t0 = Date.now(); $('ft').innerHTML = foot();
+  async function place(list, from, to, swap, D) { // D = so o que mudou
+    if (U.put) return; const me = U.put = { n: 0, of: D ? D.list.length : list.length, stop: false }, t0 = Date.now(); $('ft').innerHTML = foot();
     try {
-      if (swap) await FC.timeline.remove(from, to);
-      const r = await FC.timeline.put(list, function (x, n) { me.n = n; const b = $('putb'); if (b) b.textContent = putText(); }, function (n) { if (me.stop) { const e = new Error('cancelado'); e.count = n; throw e; } });
+      const base = D ? P.put.base : undefined; P.put = null; if (D) await FC.timeline.drop(D.out); else if (swap) await FC.timeline.remove(from, to);
+      const r = D && !D.list.length ? { count: 0, base: base } : await FC.timeline.put(D ? D.list : list, function (x, n) { me.n = n; const b = $('putb'); if (b) b.textContent = putText(); }, function (n) { if (me.stop) { const e = new Error('cancelado'); e.count = n; throw e; } }, base);
+      P.put = FC.timeline.mark(list, r.base);
       toast(r.count + (r.count === 1 ? ' legenda' : ' legendas') + ' em ' + sec((Date.now() - t0) / 1000) + ' segundos', 'Tirar', function () { off(from, to); });
     } catch (e) {
       const n = e.count || 0; if (why(e) === 'cancelado') { if (n) toast('Parou com ' + n + ' na timeline', 'Tirar', function () { off(from, to); }); else toast('Cancelado'); }
@@ -257,7 +267,7 @@
   }
   async function off(from, to) { try { const n = await FC.timeline.remove(from, to); toast(n + (n === 1 ? ' legenda tirada' : ' legendas tiradas')); } catch (e) { notice('Não deu para tirar', big(why(e)) + '.'); } }
   function choose(L, ids) {
-    yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who"><b>Qual template usar?</b><p>São os do seu Premiere. Vale para todo mundo. Dá para mudar por pessoa na aba Estilo.</p><div id="tls"></div><button class="btn" data-a="close" style="margin-top:12px">Agora não</button></div></div>'; menu($('tls'), 'Buscar template', findTpl(L), function (x) { useTpl(x.file); }); choose.ids = ids; choose.L = L;
+    yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who"><b>Qual template usar?</b><p>São os do seu Premiere. Vale para todo mundo. Dá para mudar por pessoa na aba Estilo.</p><div id="tls"></div><button class="btn" data-a="close" style="margin-top:12px">Agora não</button></div></div>'; over.querySelector('.who').insertAdjacentHTML('beforeend', '<button class="btn" data-a="help:tpl" style="margin-top:8px">Como criar o meu</button>'); menu($('tls'), 'Buscar template', findTpl(L), function (x) { useTpl(x.file); }); choose.ids = ids; choose.L = L;
   }
 
   function useTpl(f) { C.tpl = f; choose.ids.forEach(function (k) { const s = C.styles[k]; if (s.tpl && !choose.L.some(function (t) { return t.file === s.tpl; })) s.tpl = ''; }); FC.saveConfig(); A.close(); if (U.tab === 2) draw(); apply(); }
@@ -272,6 +282,21 @@
   let yes = null;
   function ask(t, p, b, fn) { yes = fn; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true"><b>' + esc(t) + '</b><p>' + esc(p) + '</p><div class="r"><button class="btn p" data-a="yes">' + b + '</button><button class="btn" data-a="close">Deixar como está</button></div></div></div>'; over.querySelector('button').focus(); }
   function notice(t, p) { over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true"><b>' + esc(t) + '</b><p>' + esc(p) + '</p><button class="btn p" data-a="close">Entendi</button></div></div>'; over.querySelector('button').focus(); }
+  // passo a passo, com as palavras que aparecem no Premiere
+  const HELP = {
+    tpl: ['Como criar o seu template', 'A legenda sai com a cara do template: fonte, cor, contorno, sombra, posição e animação.', [
+      ['Escreva um texto na timeline', 'No Premiere, use a ferramenta de texto (tecla T) e digite uma palavra qualquer.'],
+      ['Deixe do seu jeito', 'Fonte, cor, contorno, posição. Se quiser animação, coloque os efeitos nesse mesmo clipe. Deixe um texto só e centralizado.'],
+      ['Exporte como template', 'Clique no clipe com o botão direito e escolha a opção de exportar como modelo (em inglês, Export As Motion Graphics Template). No destino, deixe a pasta local de modelos (Local Templates Folder).'],
+      ['Escolha aqui', 'Volte em Estilo e abra Template. O seu aparece no topo da lista.']], 'Baixou um .mogrt pronto? Instale pelo painel de gráficos do Premiere e ele aparece aqui também.'],
+    uso: ['Como usar', '', [
+      ['Escolha o trecho', 'Selecione o clipe ou marque I e O na timeline.'],
+      ['Transcreva', 'Na primeira vez, diga quem fala em cada faixa. A faixa do jogo fica em “Ignorar”.'],
+      ['Confira as falas', 'Clique numa frase para corrigir. O sublinhado mostra onde ele ficou em dúvida.'],
+      ['Escolha o estilo', 'Template, cor, palavra acendendo e efeitos, para cada pessoa.'],
+      ['Aplique na timeline', 'Mudou algo depois? Aplique de novo: só entra o que mudou.']], 'Tudo o que você escolhe fica salvo para a próxima vez.'],
+  };
+  function help(k) { const h = HELP[k]; yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who help"><b>' + h[0] + '</b>' + (h[1] ? '<p>' + h[1] + '</p>' : '') + '<ol>' + h[2].map(function (x) { return '<li><strong>' + x[0] + '</strong><span>' + x[1] + '</span></li>'; }).join('') + '</ol><p>' + h[3] + '</p><button class="btn p" data-a="close">Entendi</button></div></div>'; over.querySelector('button').focus({ preventScroll: true }); }
   let updMsg = '';
   function cfg(quiet) {
     const y = quiet && over.querySelector('.view') ? over.querySelector('.view').scrollTop : 0;
@@ -279,7 +304,7 @@
       '<div><h2>Transcrição no seu PC</h2>' + seg('model', [['preciso', 'Preciso'], ['leve', 'Leve']]) + '<p class="note">' + (C.model === 'leve' ? 'Para PC fraco. Erra mais nas gírias.' : 'O que mais acerta. Recomendado.') + ' <span id="mot">' + esc(motor()) + '</span></p>' + (getCard() ? '<div style="margin-top:10px">' + getCard() + '</div>' : '') + '<div style="height:8px"></div>' + sw('keep', C.keep, 'Deixar pronto ao abrir', 'Sai da memória depois de 5 minutos parado') + '</div>' +
       '<div><h2>Texto</h2>' + sw('flip:punc', C.punc, 'Mostrar pontuação') + sw('flip:cens', C.cens, 'Censurar palavrão', 'c******') + '</div>' +
       '<div><h2>Glossário</h2>' + '<p class="note" style="margin:0 2px 10px">Gírias, inglês e termos de jogo ele já conhece. Aqui entram os seus: apelidos, nomes e piadas internas.</p><div class="r" style="margin:0 0 10px">' + G.words.map(function (g, i) { return '<button class="chip" data-a="gd:' + i + '" aria-label="Tirar ' + esc(g) + '">' + esc(g) + ' ×</button>'; }).join('') + '</div><form id="gf" class="r" style="flex-wrap:nowrap"><input id="gi" class="name" style="font-weight:400" maxlength="40" placeholder="Nova palavra ou gíria" aria-label="Nova palavra" autocomplete="off" spellcheck="false"><button class="btn">Guardar</button></form></div>' +
-      '<div class="about"><svg width="34" height="34" aria-hidden="true"><use href="#logo"/></svg><div><b>ForeverCaption</b><small>by revmpt · versão ' + esc(FC.version) + '</small></div></div><div style="margin-top:-8px"><button class="btn" data-a="upd" style="width:100%">Procurar atualizações</button><p class="note" id="updm" role="status">' + esc(updMsg) + '</p><button class="btn" data-a="copylog" style="width:100%;margin-top:8px">Copiar registro de erros</button></div></div></div>';
+      '<div class="about"><svg width="34" height="34" aria-hidden="true"><use href="#logo"/></svg><div><b>ForeverCaption</b><small>by revmpt · versão ' + esc(FC.version) + '</small></div></div><div style="margin-top:-8px"><button class="btn" data-a="help:uso" style="width:100%;margin-bottom:8px">Como usar</button><button class="btn" data-a="upd" style="width:100%">Procurar atualizações</button><p class="note" id="updm" role="status">' + esc(updMsg) + '</p><button class="btn" data-a="copylog" style="width:100%;margin-top:8px">Copiar registro de erros</button></div></div></div>';
     if (quiet) { over.firstChild.style.animation = 'none'; over.querySelectorAll('.get').forEach(function (e) { e.style.animation = 'none'; }); over.querySelector('.view').scrollTop = y; }
   }
 
@@ -287,7 +312,7 @@
   const press = function (k, b) { C[k] = C[k] ? 0 : 1; b.setAttribute('aria-pressed', !!C[k]); FC.saveConfig(); };
   const A = {
     tab: function (i) { go(+i); }, cfg: function () { if (over.querySelector('.sheet')) A.close(); else { updMsg = ''; cfg(); } }, close: function () { FC.timeline.hush(); const s = !!over.querySelector('.sheet'); vanish(over); yes = null; if (s) draw(); }, yes: function () { const f = yes; vanish(over); yes = null; f(); },
-    apply: apply, noput: function () { if (U.put) U.put.stop = true; },
+    help: function (k) { help(k); }, apply: apply, noput: function () { if (U.put) U.put.stop = true; },
     run: run, named: function () { FC.timeline.hush(); shot.tracks.forEach(function (t) { const k = C.tracks[t.id]; delete k.ask; t.clips.forEach(function (c) { if (c.guess) (k.snd = k.snd || {})[c.n] = c.st; }); }); FC.saveConfig(); vanish(over); start(shot); },
     ear: function (id, b) { const was = b.dataset.on; over.querySelectorAll('[data-a^=ear]').forEach(function (x) { delete x.dataset.on; x.innerHTML = PLAY; }); FC.timeline.hush(); if (was) return; b.dataset.on = 1; b.innerHTML = STOP; const off = function () { delete b.dataset.on; b.innerHTML = PLAY; }; FC.timeline.listen(shot, id, off).catch(function (e) { off(); toast(big(why(e))); }); },
     cancel: function () { if (U.job) { U.job.stop = true; if (U.job.h) U.job.h.stop(); } }, dl: getModel, nodl: E.stopDownload, upd: function () { check(true); },
@@ -320,7 +345,8 @@
     newq: function () { const k = 'q' + newId(); let n = FC.quick().length + 1; const has = function (x) { return FC.quick().some(function (q) { return C.styles[q].n === x; }); }; while (has('Estilo ' + n)) n++; C.styles[k] = FC.style('Estilo ' + n); U.sty = k; FC.saveConfig(); draw(); const i = $('qn'); i.focus(); i.select(); },
     delq: function () { const k = U.sty, s = C.styles[k]; delete C.styles[k]; U.sty = ''; FC.saveConfig(); draw(); toast('Estilo “' + s.n + '” apagado', 'Desfazer', function () { C.styles[k] = s; U.sty = k; FC.saveConfig(); draw(); }); },
     fxo: function (i) { i = +i; const L = document.querySelectorAll('.fx'), was = U.open; if (was >= 0 && L[was]) { slide(L[was], false); L[was].querySelector('button').setAttribute('aria-expanded', false); } U.open = was === i ? -1 : i; if (U.open >= 0) { slide(L[i], true); L[i].querySelector('button').setAttribute('aria-expanded', true); } },
-    fxt: function (i, b) { const f = cur().fx[i]; f.on = f.on ? 0 : 1; b.setAttribute('aria-pressed', !!f.on); b.closest('.fx').classList.toggle('off', !f.on); $('pvn').hidden = !far(cur()); FC.saveConfig(); },
+    fxt: function (i, b) { const f = cur().fx[i]; f.on = f.on ? 0 : 1; own(1); b.setAttribute('aria-pressed', !!f.on); b.closest('.fx').classList.toggle('off', !f.on); $('pvn').hidden = !far(cur()); FC.saveConfig(); },
+    own: function (v) { own(+v); }, lit: function (c, b) { cur().lit = c.length ? c : ''; FC.saveConfig(); Array.from(b.parentNode.children).forEach(function (x) { x.classList.toggle('on', x === b); }); },
     fxd: function (i) { const s = cur(), f = s.fx.splice(i, 1)[0]; U.open = -1; FC.saveConfig(); paintFx(true); toast('Efeito tirado', 'Desfazer', function () { s.fx.splice(i, 0, f); FC.saveConfig(); if (U.tab === 2) paintFx(true); }); },
     copylog: function () { let t = ''; try { t = FC.node.fs.readFileSync(FC.paths.log, 'utf8').slice(-12000); } catch (e) {} if (!t) { toast('Ainda não tem registro'); return; } const x = document.createElement('textarea'); x.value = t; x.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(x); x.select(); const ok = document.execCommand('copy'); x.remove(); toast(ok ? 'Registro copiado. É só colar na conversa' : 'Não deu para copiar'); },
     nomenu: function () { closeMenus(true); },
@@ -352,7 +378,7 @@
   document.addEventListener('focusin', function (e) { const id = e.target.dataset && e.target.dataset.t; if (id) { const f = byId(id); base = { id: id, a: f.a, b: f.b, ws: f.ws.slice() }; } });
   document.addEventListener('input', function (e) {
     const t = e.target, d = t.dataset;
-    if (d.s) { t.style.setProperty('--v', t.value + '%'); t.nextElementSibling.textContent = t.value; const r = d.s.split(':'), s = cur(); if (r[0] === 'fx') s.fx[r[1]].p[r[2]] = +t.value; else s[r[0]] = +t.value; FC.saveConfig(); }
+    if (d.s) { t.style.setProperty('--v', t.value + '%'); t.nextElementSibling.textContent = t.value; const r = d.s.split(':'), s = cur(); if (r[0] === 'fx') s.fx[r[1]].p[r[2]] = +t.value; else s[r[0]] = +t.value; if (r[0] === 'fx' || r[0] === 'size') own(1); FC.saveConfig(); }
     else if (d.n) { const p = who(d.n), v = t.value.trim(); if (d.n[0] === 'A') { p.n = v || 'Faixa ' + d.n.slice(1); if (p.on === 2 && C.folks.EU) C.folks.EU.n = p.n; } else if (v) { p.n = v; delete p.auto; } FC.saveConfig(); if (U.tab === 1) list(); }
     else if (d.t) { const f = byId(d.t); if (!f || !base) return; const ws = T.retime(base, t.value); grow(t); if (ws.length) { ws.forEach(function (w, i) { const o = base.ws.find(function (x) { return x.a === w.a && x.b === w.b; }); if (o && w.t !== o.t && T.show(o.t, PLAIN()) === w.t) ws[i] = o; }); f.ws = ws; P.save(); list(); const a = t.closest('.fi').querySelector('.ask'); if (a && !f.ws.some(T.doubt)) a.remove(); } }
     else if (t.id === 'colp') { cur().color = t.value; FC.saveConfig(); } else if (t.id === 'qn') { cur().n = t.value.trim() || 'Sem nome'; FC.saveConfig(); const c = body.querySelector('.chip.on'); if (c) c.lastChild.textContent = cur().n; }
@@ -417,6 +443,7 @@
   async function project() { if (U.job) return; const r = await FC.host('fc_projectPath'); if (U.job || FC.isField(document.activeElement)) return; if (P.open(r.ok ? r.value : '')) { P.falas.forEach(function (f) { if (!f.id) f.id = newId(); FC.track(f.w); }); U.sel = ''; U.last = null; back = null; draw(); } }
   window.addEventListener('focus', function () {
     const v = updating || U.job ? '' : FC.updater.onDisk(); if (v && v !== FC.version) { E.stop(); reload(FC.updater.needsRestart()); return; }
+    if (U.tab === 2 && !U.put && !opened('tplm') && !FC.isField(document.activeElement)) { const n = U.tpls && U.tpls.length; U.tpls = FC.library.templates(); if (n !== U.tpls.length) draw(); }
     project(); preheat(); if (Date.now() - lastCheck > 5 * 60 * 1000) check();
   });
   FC.updater.clean(); if (C.seen && FC.updater.cmp(FC.version, C.seen) > 0) toast('ForeverCaption atualizado para a versão ' + FC.version); if (C.seen !== FC.version) { C.seen = FC.version; FC.saveConfig(); }

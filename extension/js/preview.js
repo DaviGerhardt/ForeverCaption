@@ -13,6 +13,7 @@
   }
   const rnd = function (n) { const x = Math.sin(n * 127.1) * 43758.5; return (x - Math.floor(x)) * 2 - 1; };
   function move(el, s, t, g) { // t = segundos desde que entrou, g = relogio
+    const B = el.children, k = s.lit ? Math.floor(t / 0.8) % B.length : -1; for (let i = 0; i < B.length; i++) B[i].style.color = i === k ? s.lit : '';
     const on = function (k) { return s.fx.find(function (f) { return f.k === k && f.on; }); }, p = on('pop'), w = on('wave'), m = on('trem'); let sc = 1;
     if (p) { const d = 0.1 + p.p[1] / 100 * 0.5, x = Math.min(t / d, 1), c = 1 + p.p[0] / 28; sc = Math.max(0, 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2)); }
     el.style.transform = 'scale(' + sc + ')';
