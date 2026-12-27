@@ -11,10 +11,10 @@
   }
   function toHex(q) { const f = function (n) { const k = (n + q.h / 60) % 6; return two(255 * (q.v - q.v * q.s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return '#' + f(5) + f(3) + f(1); }
 
-  // o = { now, last: [cores], x: icone de fechar, pick(cor), done() }
+  // o = { now, last: [cores], x: icone de fechar, drop: conta-gotas -> cor ou '' se desistiu, pick(cor), done() }
   function open(box, o) {
     box.innerHTML = '<div class="menu cp"><div class="cpa"><div class="sv" tabindex="0" role="slider" aria-label="Intensidade e brilho"><i></i></div><div class="hu" tabindex="0" role="slider" aria-label="Matiz"><i></i></div></div><div class="cph"><u></u><label>#<input class="hx" maxlength="9" spellcheck="false" autocomplete="off" aria-label="Código da cor"></label>' +
-      (window.EyeDropper ? '<button type="button" class="ic dr" title="Pegar uma cor da tela" aria-label="Pegar uma cor da tela"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9M3 21v-3l9-9m3-3 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg></button>' : '') +
+      (o.drop ? '<button type="button" class="ic dr" title="Pegar uma cor da tela" aria-label="Pegar uma cor da tela"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9M3 21v-3l9-9m3-3 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg></button>' : '') +
       '<button type="button" class="ic cx" title="Fechar" aria-label="Fechar as cores">' + o.x + '</button></div>' + (o.last.length ? '<div class="cpl"><span>Últimas</span><div class="sws">' + o.last.map(function (c) { return '<button type="button" data-hex="' + c + '" title="' + c.toUpperCase() + '" style="background:' + c + '" aria-label="Cor ' + c + '"></button>'; }).join('') + '</div></div>' : '') + '</div>';
     const m = box.firstChild, $ = function (s) { return m.querySelector(s); }, sv = $('.sv'), hu = $('.hu'), hx = $('.hx'), q = toHsv(o.now);
     const paint = function (typing) {
@@ -35,7 +35,7 @@
     });
     hx.addEventListener('input', function (e) { if (/[#\s]/.test(hx.value)) hx.value = hx.value.replace(/[#\s]/g, ''); const c = hex(hx.value, e.inputType === 'insertFromPaste'); hx.parentNode.classList.remove('bad'); if (c) load(c, true); });
     hx.addEventListener('blur', function () { if (m.isConnected && !m.classList.contains('shutm')) paint(); });
-    m.addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b) return; if (b.dataset.hex) load(b.dataset.hex); else if (b.classList.contains('cx')) o.done(); else if (b.classList.contains('dr')) new window.EyeDropper().open().then(function (r) { const c = hex(r.sRGBHex, true); if (c && m.isConnected) load(c); }, function () { /* desistiu */ }); });
+    m.addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b) return; if (b.dataset.hex) load(b.dataset.hex); else if (b.classList.contains('cx')) o.done(); else if (b.classList.contains('dr')) { if (b.disabled) return; b.disabled = true; o.drop().then(function (t) { b.disabled = false; const c = hex(t); if (!m.isConnected || m.classList.contains('shutm')) return; if (c) load(c); hx.focus({ preventScroll: true }); }); } });
     paint(); hx.focus({ preventScroll: true }); hx.select(); m.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   const api = { hex: hex, toHsv: toHsv, toHex: toHex, open: open }; if (typeof module !== 'undefined' && module.exports) module.exports = api; if (typeof window !== 'undefined') window.FC_CORES = api;

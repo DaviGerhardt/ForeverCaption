@@ -15,6 +15,16 @@
   const FC = (window.FC = window.FC || {});
   FC.node = { Buffer: nreq('buffer').Buffer, fs, path, os, https, http, zlib, cp, proc, require: nreq };
 
+  // ---------- conta-gotas ----------
+  // O do navegador embutido existe mas nao abre nada dentro do Premiere. Este e um programinha nosso (release/gotas) que so vive durante a escolha.
+  let gota = null; const gotaExe = function () { return path.join(extensionDir(), 'lib', 'conta-gotas.exe'); };
+  FC.dropper = {
+    has: function () { try { return fs.existsSync(gotaExe()); } catch (e) { return false; } },
+    pick: function () {
+      return gota || (gota = new Promise(function (ok, no) { let o = '', x = ''; const p = cp.spawn(gotaExe(), [], { stdio: ['ignore', 'pipe', 'pipe'] }); p.stdout.on('data', function (d) { o += d; }); p.stderr.on('data', function (d) { x += d; }); p.on('error', no); p.on('close', function (c) { if (c) no(new Error(x || 'o Windows não deixou')); else ok(o.trim()); }); }).finally(function () { gota = null; }));
+    }
+  };
+
   // ---------- pastas ----------
   const appData = proc.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
   const dataDir = path.join(appData, 'ForeverCaption');

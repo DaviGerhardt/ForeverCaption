@@ -25,6 +25,9 @@ jobs:
           npx --yes acorn@8 --ecma3 --silent extension/jsx/host.jsx
           node test/texto.js
           node test/mogrt.js
+      - name: Conta-gotas com clique de verdade
+        shell: powershell
+        run: test/gotas.ps1
       - name: Motor ja montado?
         id: motor
         uses: actions/cache/restore@v4
