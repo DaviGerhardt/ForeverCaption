@@ -149,12 +149,12 @@
     const end = (t) => /[.!?…]["'”)]?$/.test(t), push = () => { if (c.length) out.push({ w: track, a: c[0].a, b: c[c.length - 1].b, ws: c, q: '' }); c = []; };
     // comprida demais: corta na virgula ou na maior folga da segunda metade, e o resto segue junto (nada de sobrar "cara?" sozinho)
     const trim = () => { let at = 0, best = -1; for (let i = Math.max(2, Math.floor(c.length * 0.4)); i < c.length; i++) { const s = c[i].a - c[i - 1].b + (/,$/.test(c[i - 1].t) ? 0.3 : 0) + i / c.length * 0.12 - (c.length - i < 3 ? 0.15 : 0); if (s > best) { best = s; at = i; } } const rest = at ? c.slice(at) : []; if (at) c = c.slice(0, at); push(); c = rest; };
-    ws.forEach((w) => {
-      const l = c[c.length - 1];
+    ws.forEach((w, i) => {
+      const l = c[c.length - 1], tail = end(w.t) || (ws[i + 1] && end(ws[i + 1].t)); // faltam 1 ou 2 palavras para a frase acabar
       if (l) {
         const gap = w.a - l.b, stop = end(l.t);
         if (gap >= (stop || /,$/.test(l.t) ? o.gap : o.long) || (stop && gap >= o.soft) || (stop && c.length >= 6)) push(); // no meio da frase a pausa precisa ser maior
-        else if (c.length >= o.words && (/,$/.test(l.t) || gap > 0.08)) push(); else if (w.b - c[0].a > o.max || c.length >= o.words + 6) trim();
+        else if (c.length >= o.words && !(tail && c.length < o.words + 4 && w.b - c[0].a <= o.max) && (/,$/.test(l.t) || gap > 0.08)) push(); else if (w.b - c[0].a > o.max || c.length >= o.words + 6) trim();
       }
       c.push(w);
     });

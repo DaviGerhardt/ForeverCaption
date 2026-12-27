@@ -188,10 +188,10 @@
     }
     return ws;
   }
-  // Frase curta e solta, com alguma palavra incerta: ouve de novo, sozinha e sem dica. Se sair outra coisa, ele nao entendeu: marca (w.x) em vez de fingir certeza.
+  // Frase curta e solta, sem certeza total: ouve de novo, sozinha e sem dica. Se sair outra coisa, ele nao entendeu: marca (w.x) em vez de fingir certeza.
   async function again(ws, m, hear) {
     let left = 6; for (let k = 0; k < m.length && left > 0; k++) {
-      const L = ws.filter(function (w) { return w.k === k; }); if (!L.length || L.length > 6 || m[k].b - m[k].a > 2.8 || !L.some(function (w) { return w.p < 0.6; })) continue; left--;
+      const L = ws.filter(function (w) { return w.k === k; }); if (!L.length || L.length > 6 || m[k].b - m[k].a > 2.8 || !L.some(function (w) { return w.p < 0.9; })) continue; left--; // ele erra ate com 84% de certeza (medido): o que vale e as duas vezes baterem
       const R = await hear(m[k], ''); let n = 0; L.forEach(function (w) { if (R.some(function (x) { return close(T.norm(x.t), T.norm(w.t)); })) n++; });
       if (n < L.length * 0.5) { L.forEach(function (w) { w.x = 1; }); FC.log('frase incerta', L.map(function (w) { return w.t; }).join(' '), '|', R.map(function (w) { return w.t; }).join(' ')); }
     }
