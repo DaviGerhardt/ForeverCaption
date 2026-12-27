@@ -121,7 +121,7 @@ function fc_capTracks(from, to, need) {
     } catch (e) { return fc_err(e); }
 }
 function fc_capRead(c) { // o texto que o Premiere diz ter no clipe
-    try { for (var i = 0; i < c.components.numItems; i++) { var P = c.components[i].properties; for (var j = 0; j < P.numItems; j++) if (/source text|texto de origem|texto origem|texto fonte/i.test(P[j].displayName)) return String(P[j].getValue()); } } catch (e) {}
+    try { for (var i = 0; i < c.components.numItems; i++) { var P = c.components[i].properties; if (/ADBE Text$/.test(String(c.components[i].matchName)) && P.numItems) return String(P[0].getValue()); for (var j = 0; j < P.numItems; j++) if (/source text|texto de origem|texto origem|texto fonte/i.test(P[j].displayName)) return String(P[j].getValue()); } } catch (e) {}
     return "";
 }
 // ha clipe da pessoa (ou faixa trancada) neste trecho?
@@ -147,7 +147,7 @@ function fc_cut(way, c, s, e) {
 // poe um template na faixa. aeText so vale para template feito no After Effects
 // O Premiere ja respondeu uma coisa e fez outra: o clipe e sempre procurado na faixa, nunca pela resposta do importMGT.
 // O comeco da sequencia tambem tem que estar livre nesta faixa: e onde o clipe cai quando o instante nao e entendido.
-// quick = "1": a faixa ja foi conferida e o texto nao e lido de volta
+// quick = "1": a faixa ja foi conferida e so o comeco do texto e lido de volta
 // -> texto lido, inicio, fim, duracao de fabrica, tempo da importacao, tempo do resto (0,001 s), jeitos usados
 function fc_capPut(file, a, b, track, name, label, aeText, room, quick) {
     var c = null;
@@ -188,7 +188,7 @@ function fc_capPut(file, a, b, track, name, label, aeText, room, quick) {
             if (!ok) { c.remove(false, false); return "ERR|Esse template não tem um texto que dê para trocar"; }
         }
         try { c.projectItem.setColorLabel(Number(label)); } catch (e2) {}
-        return "OK|" + [encodeURIComponent(aeText || quick === "1" ? "" : fc_capRead(c).slice(0, 4000)), c.start.seconds, c.end.seconds, full, t1 - t0, new Date().getTime() - t1, encodeURIComponent("entrada " + FC_IN + " corte " + FC_END + (why ? " (" + why + ")" : ""))].join("\t");
+        return "OK|" + [encodeURIComponent(aeText ? "" : quick === "1" ? fc_capRead(c).slice(0, 4) : fc_capRead(c).slice(0, 4000)), c.start.seconds, c.end.seconds, full, t1 - t0, new Date().getTime() - t1, encodeURIComponent("entrada " + FC_IN + " corte " + FC_END + (why ? " (" + why + ")" : ""))].join("\t");
     } catch (err) { try { if (c && fc_mine(c)) c.remove(false, false); } catch (e3) {} return fc_err(err); }
 }
 // varias legendas numa chamada so. Para depois de `ms` para o painel mostrar o andamento e poder cancelar.

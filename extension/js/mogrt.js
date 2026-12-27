@@ -55,7 +55,10 @@
   // -> { ae: true } (feito no After Effects: o texto muda pelo proprio Premiere) ou { text, dur }
   M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur }; };
 
-  // how: 0 = marca nova no bloco do texto; 1 = sem marca. O Premiere usa a marca para saber se o bloco mudou.
+  // tamanho que o Premiere guarda junto do texto: e o que ele devolve ao ler o clipe, serve para conferir
+  M.size = function (file, text) { return M.swap(parts(file).blob, text).readUInt32LE(0); };
+  // how: 0 = marca nova no bloco do texto. O fim da marca e o tamanho do bloco e o Premiere confere: errado, recusa a copia.
+  // 1 = sem marca: o Premiere aceita, mas joga fora texto e fonte. So os testes usam.
   // light = sem o video de previa, que so pesa na importacao
   M.make = function (file, text, name, out, how, light) {
     const v = parts(file), b = M.swap(v.blob, text), len = (b.length + 12).toString(16).padStart(8, '0'), h = crypto.createHash('md5').update(b).digest('hex').slice(0, 24) + len, id = [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
