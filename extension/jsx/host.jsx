@@ -149,10 +149,11 @@ function fc_cut(way, c, s, e) {
 // O comeco da sequencia tambem tem que estar livre nesta faixa: e onde o clipe cai quando o instante nao e entendido.
 // quick = "1": a faixa ja foi conferida e so o comeco do texto e lido de volta
 // -> texto lido, inicio, fim, duracao de fabrica, tempo da importacao, tempo do resto (0,001 s), jeitos usados
-function fc_capPut(file, a, b, track, name, label, aeText, room, quick) {
+// has = { seq, tr, tb } ja buscados: pedir a sequencia de novo depois de cada mudanca e caro no Premiere
+function fc_capPut(file, a, b, track, name, label, aeText, room, quick, has) {
     var c = null;
     try {
-        var seq = app.project.activeSequence, tr = seq.videoTracks[Number(track)], tb = Number(seq.timebase) || 1, T = 254016000000, w, why = "";
+        var z0 = new Date().getTime(), seq = has ? has.seq : app.project.activeSequence, tr = has ? has.tr : seq.videoTracks[Number(track)], tb = has ? has.tb : Number(seq.timebase) || 1, T = 254016000000, w, why = "";
         var s = Math.round(Number(a) * T / tb) * tb, e = Math.max(s + tb, Math.round(Number(b) * T / tb) * tb), tol = tb * 1.5 / T, at = s / T;
         if (!tr || quick !== "1" && (fc_busy(tr, at + tol, at + Number(room)) || fc_foe(tr, 0, Number(room)))) return "ERR|A faixa das legendas não está mais livre";
         var f = new File(file); if (!f.exists) return "ERR|Não achei a cópia do template";
@@ -188,12 +189,12 @@ function fc_capPut(file, a, b, track, name, label, aeText, room, quick) {
             if (!ok) { c.remove(false, false); return "ERR|Esse template não tem um texto que dê para trocar"; }
         }
         try { c.projectItem.setColorLabel(Number(label)); } catch (e2) {}
-        return "OK|" + [encodeURIComponent(aeText ? "" : quick === "1" ? fc_capRead(c).slice(0, 4) : fc_capRead(c).slice(0, 4000)), c.start.seconds, c.end.seconds, full, t1 - t0, new Date().getTime() - t1, encodeURIComponent("entrada " + FC_IN + " corte " + FC_END + (why ? " (" + why + ")" : ""))].join("\t");
+        return "OK|" + [encodeURIComponent(aeText ? "" : quick === "1" ? fc_capRead(c).slice(0, 4) : fc_capRead(c).slice(0, 4000)), c.start.seconds, c.end.seconds, full, t1 - t0, new Date().getTime() - t1 + t0 - z0, encodeURIComponent("entrada " + FC_IN + " corte " + FC_END + (why ? " (" + why + ")" : ""))].join("\t");
     } catch (err) { try { if (c && fc_mine(c)) c.remove(false, false); } catch (e3) {} return fc_err(err); }
 }
 // varias legendas numa chamada so. Para depois de `ms` para o painel mostrar o andamento e poder cancelar.
 // rows: uma por linha, campos com encodeURIComponent separados por tab: arquivo, inicio, fim, faixa, nome, label, texto do After
-// -> uma linha por legenda tentada: 1 + resposta do fc_capPut, ou 0 + erro
+// -> tempo total e da conferencia (0,001 s); depois uma linha por legenda tentada: 1 + resposta do fc_capPut, ou 0 + erro
 function fc_capMany(rows, room, ms) {
     try {
         var seq = app.project.activeSequence, L = String(rows).split("\n"), R = [], out = [], span = {}, i, j, k, t0 = new Date().getTime();
@@ -207,11 +208,12 @@ function fc_capMany(rows, room, ms) {
             if (fc_foe(tr, 0, Number(room))) return "ERR|A faixa das legendas não está mais livre";
             for (j = 0; j < tr.clips.numItems; j++) { var q = tr.clips[j]; if (q.start.seconds < span[k][1] + Number(room) && q.end.seconds > span[k][0] + 0.05 && (!fc_mine(q) || q.start.seconds > span[k][0] + 0.05)) return "ERR|A faixa das legendas não está mais livre"; }
         }
+        var TR = {}, tb = Number(seq.timebase) || 1, t9 = new Date().getTime() - t0; for (k in span) if (span.hasOwnProperty(k)) TR[k] = seq.videoTracks[Number(k)];
         for (i = 0; i < R.length; i++) {
-            c = R[i]; var r = fc_capPut(c[0], c[1], c[2], c[3], c[4], c[5], c[6], room, "1");
+            c = R[i]; var r = fc_capPut(c[0], c[1], c[2], c[3], c[4], c[5], c[6], room, "1", { seq: seq, tr: TR[c[3]], tb: tb });
             out.push(r.indexOf("OK|") === 0 ? "1\t" + r.slice(3) : "0\t" + encodeURIComponent(r.slice(4)));
             if (r.indexOf("OK|") !== 0 || new Date().getTime() - t0 > Number(ms)) break;
         }
-        return "OK|" + out.join("\n");
+        return "OK|" + (new Date().getTime() - t0) + " " + t9 + "\n" + out.join("\n");
     } catch (err) { return fc_err(err); }
 }
