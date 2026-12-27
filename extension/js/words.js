@@ -29,10 +29,11 @@
     // habilidades que tambem sao palavras comuns: so nao viram duvida, nunca entram como correcao
     known: ['glóbulo', 'clausura', 'assombrar', 'espreitador', 'estopim', 'pós-choque', 'aniquilação', 'armagedom', 'estraga-prazeres', 'reflorescer', 'rastreadores', 'fio-armadilha', 'ressonância', 'harmonia', 'nanoenxame', 'torreta', 'confinamento', 'temporal', 'enseada', 'cerca-viva', 'toxin', 'toxina', 'lampejo', 'displacement', 'deslocamento', 'flow', 'fluxo', 'suspension', 'suspensão', 'telecinese', 'labareda', 'renascimento', 'interceptador', 'travessia', 'evolution', 'evolução', 'imobilidade', 'nebulosa', 'incendiário', 'contingência', 'focus', 'foco', 'revitalizar', 'artimanha', 'desvitalização', 'sobrecarga', 'battery', 'bateria', 'distração', 'refração', 'saturação', 'ressurreição', 'devour', 'devorar', 'dismiss', 'dispensar', 'leer', 'imperatriz', 'vitality', 'vitalidade', 'paranoia', 'drift', 'deriva'],
     // palavra comum que, nesse contexto e no fim da frase, e outra coisa: "nao tem resto" -> "nao tem ress"
-    // end: so no fim da frase; after: a palavra seguinte; ask: so sugere, porque a frase tambem faz sentido como saiu
+    // end: so no fim da frase; after: a palavra seguinte; ask: so sugere, porque a frase tambem faz sentido como saiu; comma: vale mesmo com virgula antes
     context: [
       { word: 'resto', before: /^(tem|tenho|tinha|tens|temos|usei|usa|gastei)$/, end: 1, to: 'ress' },
-      { word: 'atira', before: /^(\d+|dois|duas|três|quatro|cinco|seis|dez|vinte|trinta|quarenta|cinquenta|cem|mil)$/, to: 'tiro' },
+      { word: 'atira', before: /^(\d{2,}|dez|vinte|trinta|quarenta|cinquenta|cem|mil)$/, after: /^(no|na|nele|nela)$/, comma: 1, to: 'tiro' },
+      { word: 'leão', before: /^(dessa|essa|da|na|a|uma|pela|nessa)$/, to: 'Neon' },
       { word: 'trade', after: /^(aí|ai|ali|um|dois|ele|ela)$/, to: 'tradei' },
       { word: 'movie', before: /^(a|essa|minha|tua|sua|da|na|dessa|pela|uma)$/, to: 'mov' },
       { word: 'move', before: /^(a|essa|minha|tua|sua|da|na|dessa|pela|uma)$/, to: 'mov' },

@@ -96,10 +96,10 @@
     }
     for (let i = 0; i < out.length; i++) for (const c of g.context) { // "nao tem resto", "50 atira no peito", "a movie dela"
       const w = out[i], pv = out[i - 1], nx = out[i + 1]; if (norm(w.t) !== c.word || w.s || g.learned[c.word]) continue;
-      if (c.before && !(pv && c.before.test(norm(pv.t)) && !END.test(pv.t))) continue;
+      if (c.before && !(pv && c.before.test(norm(pv.t)) && (c.comma || !END.test(pv.t)))) continue;
       if (c.after && !(nx && c.after.test(norm(nx.t)) && !END.test(w.t))) continue;
       if (c.end && nx && !END.test(w.t) && nx.a - w.b <= 0.35 && norm(nx.t) !== 'não') continue;
-      if (c.ask) w.s = c.to; else { w.t = wear(w.t, c.to); w.p = Math.max(w.p, 0.8); }
+      if (c.ask) w.s = c.to; else { if (c.comma) pv.t = pv.t.replace(/,$/, ''); w.t = wear(w.t, c.to); w.p = Math.max(w.p, 0.8); }
     }
     for (const [ps, p] of g.phrases) for (let i = 0; i + p.length <= out.length; i++) { // "orbe de lentidao": sugere a palavra que saiu parecida
       const L = out.slice(i, i + p.length); if (!L.some((w) => w.p < 0.6 && !w.s)) continue;
