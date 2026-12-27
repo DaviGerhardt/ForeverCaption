@@ -10,7 +10,7 @@
   // o que o Premiere leu do clipe: 'sim' = texto novo, 'nao' = ficou o do template, '?' = nao deu para saber
   function verdict(seen, text, orig) { const has = function (t) { return t && seen.indexOf(t) >= 0; }; return has(text) ? 'sim' : text !== orig && has(orig) ? 'nao' : '?'; }
 
-  let way = 0; // jeito que este Premiere aceitou
+  let way = 1; // jeito que este Premiere aceitou
   // list = [{ a, b, t, l, tpl, label }]; -> { count, from, to }
   async function put(list, onProgress, halt) {
     clean(); FC.mkdirp(dir); if (!list.length) return { count: 0 };
