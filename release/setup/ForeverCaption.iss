@@ -103,22 +103,34 @@ Type: dirifempty; Name: "{localappdata}\Programs\ForeverCaption"
 
 [Code]
 const
-  QUADROS = 24;
+  QUADROS = 60;
+  CHEIO = 45; // quadro igual a imagem parada: a animação começa por ele, sem salto
 type
-  TQuadros = array of TBitmap;
+  TAnim = record
+    Pagina: TWinControl;
+    X, Y, W, H, BW, BH: Integer;
+    Q: array of LongWord;
+  end;
 var
   ModoPage: TInputOptionWizardPage;
   DesinstStr, VersaoAnt: String;
   Desinstalou: Boolean;
   // animação: as legendas aparecem no balao do logo
-  GrandeQ, PequenoQ: TQuadros;
-  Grande, Pequeno: TBitmapImage;
-  GW, GH, GX0, GY0, GX1, GY1: Integer;
-  Quadro, Passo, Conta: Integer;
+  Boas, Fim, Topo: TAnim;
+  Quadro, Passo: Integer;
   Relogio: LongWord;
 
 function SetTimer(hWnd, nIDEvent, uElapse, lpTimerFunc: LongWord): LongWord; external 'SetTimer@user32.dll stdcall';
 function KillTimer(hWnd, uIDEvent: LongWord): BOOL; external 'KillTimer@user32.dll stdcall';
+function IsWindowVisible(J: HWND): BOOL; external 'IsWindowVisible@user32.dll stdcall';
+function GetDC(J: HWND): LongWord; external 'GetDC@user32.dll stdcall';
+function ReleaseDC(J: HWND; DC: LongWord): Integer; external 'ReleaseDC@user32.dll stdcall';
+function LoadImage(Inst: LongWord; Nome: String; Tipo: LongWord; CX, CY: Integer; Modo: LongWord): LongWord; external 'LoadImageW@user32.dll stdcall';
+function CreateCompatibleDC(DC: LongWord): LongWord; external 'CreateCompatibleDC@gdi32.dll stdcall';
+function DeleteDC(DC: LongWord): BOOL; external 'DeleteDC@gdi32.dll stdcall';
+function SelectObject(DC, Obj: LongWord): LongWord; external 'SelectObject@gdi32.dll stdcall';
+function SetStretchBltMode(DC: LongWord; Modo: Integer): Integer; external 'SetStretchBltMode@gdi32.dll stdcall';
+function StretchBlt(D: LongWord; X, Y, W, H: Integer; O: LongWord; OX, OY, OW, OH: Integer; Rop: LongWord): BOOL; external 'StretchBlt@gdi32.dll stdcall';
 
 function Dois(N: Integer): String;
 begin
@@ -127,93 +139,94 @@ begin
 end;
 
 // carrega os quadros de um tamanho; qualquer falha = sem animação (o instalador segue igual)
-function Carregar(Pre: String; var L: TQuadros): Boolean;
+procedure Carregar(Pre: String; BW, BH: Integer; var A: TAnim);
 var I: Integer; F: String;
 begin
-  Result := False;
   try
-    SetArrayLength(L, QUADROS);
+    A.BW := BW; A.BH := BH;
+    SetArrayLength(A.Q, QUADROS);
     for I := 0 to QUADROS - 1 do
     begin
       F := Pre + '-' + Dois(I) + '.bmp';
       ExtractTemporaryFile(F);
-      L[I] := TBitmap.Create;
-      L[I].LoadFromFile(ExpandConstant('{tmp}\') + F);
+      A.Q[I] := LoadImage(0, ExpandConstant('{tmp}\') + F, 0, 0, 0, $2010);
+      if A.Q[I] = 0 then RaiseException(F);
     end;
-    Result := True;
   except
-    SetArrayLength(L, 0);
+    SetArrayLength(A.Q, 0);
   end;
 end;
 
-procedure PorGrande(Base: TBitmapImage);
+// Pinta o quadro de uma vez por cima da imagem parada. Trocar o Bitmap de um TBitmapImage apaga a area
+// e mostra o que esta embaixo antes de desenhar: era isso que piscava.
+procedure Pintar(var A: TAnim);
+var DC, M, Velho: LongWord;
 begin
-  if Grande = nil then Exit;
-  Grande.Parent := Base.Parent;
-  Grande.SetBounds(Base.Left + (GX0 * Base.Width) div GW, Base.Top + (GY0 * Base.Height) div GH,
-    ((GX1 - GX0) * Base.Width) div GW, ((GY1 - GY0) * Base.Height) div GH);
-  Grande.BringToFront;
+  if GetArrayLength(A.Q) = 0 then Exit;
+  if not IsWindowVisible(A.Pagina.Handle) then Exit;
+  DC := GetDC(A.Pagina.Handle);
+  if DC = 0 then Exit;
+  M := CreateCompatibleDC(DC);
+  Velho := SelectObject(M, A.Q[Quadro]);
+  SetStretchBltMode(DC, 4);
+  StretchBlt(DC, A.X, A.Y, A.W, A.H, M, 0, 0, A.BW, A.BH, $CC0020);
+  SelectObject(M, Velho);
+  DeleteDC(M);
+  ReleaseDC(A.Pagina.Handle, DC);
 end;
 
 procedure Girar(H, Msg, Id, Tempo: LongWord);
 begin
   try
-    Conta := Conta + 1;
-    if Conta < Passo then Exit;
-    Conta := 0;
-    Quadro := (Quadro + 1) mod QUADROS;
-    if (Grande <> nil) and Grande.Parent.Visible then Grande.Bitmap.Assign(GrandeQ[Quadro]);
-    if (Pequeno <> nil) and Pequeno.Parent.Visible then Pequeno.Bitmap.Assign(PequenoQ[Quadro]);
+    Quadro := (Quadro + Passo) mod QUADROS;
+    Pintar(Boas);
+    Pintar(Fim);
+    if WizardForm.WizardSmallBitmapImage.Visible then Pintar(Topo);
   except
     KillTimer(0, Relogio);
     Relogio := 0;
   end;
 end;
 
+// GX, GY, GS: onde fica o balao na imagem lateral de GW x GH (release/arte.js)
+procedure Lugar(var A: TAnim; B: TBitmapImage; GX, GY, GS, GW, GH: Integer);
+begin
+  A.Pagina := B.Parent;
+  A.X := B.Left + (GX * B.Width + GW div 2) div GW;
+  A.Y := B.Top + (GY * B.Height + GH div 2) div GH;
+  A.W := (GS * B.Width + GW div 2) div GW;
+  A.H := (GS * B.Height + GH div 2) div GH;
+end;
+
 procedure IniciarAnimacao();
-var B: TBitmapImage; W, S: Integer;
+var W, S, GW, GH, GX, GY, GS: Integer;
 begin
   try
-    B := WizardForm.WizardBitmapImage;
-    W := B.Width;
-    if W <= 170 then begin GW := 164; GH := 314; GX0 := 0; GY0 := 63; GX1 := 164; GY1 := 176; end
-    else if W <= 250 then begin GW := 246; GH := 471; GX0 := 0; GY0 := 94; GX1 := 246; GY1 := 264; end
-    else begin GW := 328; GH := 628; GX0 := 0; GY0 := 126; GX1 := 328; GY1 := 352; end;
-    if Carregar('w' + IntToStr(GW), GrandeQ) then
-    begin
-      Grande := TBitmapImage.Create(WizardForm);
-      Grande.Stretch := True;
-      Grande.Bitmap.Assign(GrandeQ[0]);
-      PorGrande(B);
-    end;
+    W := WizardForm.WizardBitmapImage.Width;
+    if W <= 170 then begin GW := 164; GH := 314; GX := 41; GY := 78; GS := 83; end
+    else if W <= 250 then begin GW := 246; GH := 471; GX := 61; GY := 117; GS := 124; end
+    else begin GW := 328; GH := 628; GX := 82; GY := 157; GS := 165; end;
+    Carregar('w' + IntToStr(GW), GS, GS, Boas);
+    Lugar(Boas, WizardForm.WizardBitmapImage, GX, GY, GS, GW, GH);
+    Fim.Q := Boas.Q; Fim.BW := GS; Fim.BH := GS;
+    Lugar(Fim, WizardForm.WizardBitmapImage2, GX, GY, GS, GW, GH);
     W := WizardForm.WizardSmallBitmapImage.Width;
     if W <= 60 then S := 55 else if W <= 90 then S := 82 else S := 110;
-    if Carregar('s' + IntToStr(S), PequenoQ) then
-    begin
-      Pequeno := TBitmapImage.Create(WizardForm);
-      Pequeno.Parent := WizardForm.WizardSmallBitmapImage.Parent;
-      Pequeno.Stretch := True;
-      Pequeno.SetBounds(WizardForm.WizardSmallBitmapImage.Left, WizardForm.WizardSmallBitmapImage.Top,
-        WizardForm.WizardSmallBitmapImage.Width, WizardForm.WizardSmallBitmapImage.Height);
-      Pequeno.Bitmap.Assign(PequenoQ[0]);
-      Pequeno.BringToFront;
-    end;
-    if (Grande = nil) and (Pequeno = nil) then Exit;
-    // um aperto a cada 2,4 segundos; instalando, 2 vezes mais rápido
-    Passo := 2;
-    Relogio := SetTimer(0, 0, 50, CreateCallback(@Girar));
+    Carregar('s' + IntToStr(S), S, S, Topo);
+    Lugar(Topo, WizardForm.WizardSmallBitmapImage, 0, 0, 1, 1, 1);
+    // uma volta a cada 2,4 segundos; instalando, 2 vezes mais rápido
+    Passo := 1;
+    Quadro := CHEIO;
+    Relogio := SetTimer(0, 0, 40, CreateCallback(@Girar));
   except
-    Grande := nil;
-    Pequeno := nil;
+    Relogio := 0;
   end;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if CurPageID = wpFinished then PorGrande(WizardForm.WizardBitmapImage2)
-  else if CurPageID = wpWelcome then PorGrande(WizardForm.WizardBitmapImage);
-  if Pequeno <> nil then Pequeno.Visible := WizardForm.WizardSmallBitmapImage.Visible;
-  if CurPageID = wpInstalling then Passo := 1 else Passo := 2;
+  Quadro := CHEIO;
+  if CurPageID = wpInstalling then Passo := 2 else Passo := 1;
 end;
 
 procedure DeinitializeSetup();
