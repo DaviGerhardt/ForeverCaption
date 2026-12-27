@@ -23,7 +23,7 @@ function fc_scan(x0, x1) {
         var sel = [];
         if (x1 !== undefined) { from = Number(x0); to = Number(x1); mode = "io"; } else try { sel = seq.getSelection() || []; } catch (e1) {}
         for (i = 0; i < sel.length; i++) {
-            var a, b;
+            var a, b; if (fc_mine(sel[i])) continue; // legenda selecionada nao conta como trecho
             try { a = sel[i].start.seconds; b = sel[i].end.seconds; } catch (e2) { continue; }
             if (!(b > a)) continue;
             if (from < 0 || a < from) from = a;

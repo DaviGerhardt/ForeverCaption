@@ -17,8 +17,8 @@
     const info = {}; list.forEach(function (c) { if (info[c.tpl]) return; if (!fs.existsSync(c.tpl)) throw new Error('não achei o template “' + path.basename(c.tpl) + '”'); try { info[c.tpl] = M.info(c.tpl); } catch (e) { throw new Error(path.basename(c.tpl, '.mogrt') + ': ' + e.message); } });
     const from = list[0].a, to = Math.max.apply(null, list.map(function (c) { return c.b; })), room = Math.max.apply(null, Object.keys(info).map(function (k) { return info[k].ae ? 30 : info[k].dur + 1; }).concat(12)), layers = Math.max.apply(null, list.map(function (c) { return c.l; })) + 1;
     const base = Number(await call('fc_capTracks', [from - 0.05, to + room, layers])); let n = 0;
-    const T = { t0: Date.now(), imp: 0, rest: 0, calls: 0, max: 0 }, sum = function (v) { T.imp += +v[4]; T.rest += +v[5]; T.max = Math.max(T.max, +v[4]); }, nameOf = function (c) { return c.t.replace(/\s+/g, ' ').slice(0, 60); }, lab = function (c) { return LABELS[c.label] === undefined ? 1 : LABELS[c.label]; };
-    const copy = function (c, i, w) { return info[c.tpl].ae ? c.tpl : M.make(c.tpl, c.t, 'FC · ' + nameOf(c), path.join(dir, 'fc-' + Date.now().toString(36) + i + 'v' + w + '.mogrt'), 0, w === 0); };
+    const T = { t0: Date.now(), copy: 0, host: 0, imp: 0, rest: 0, calls: 0, max: 0 }, sum = function (v) { T.imp += +v[4]; T.rest += +v[5]; T.max = Math.max(T.max, +v[4]); }, nameOf = function (c) { return c.t.replace(/\s+/g, ' ').slice(0, 60); }, lab = function (c) { return LABELS[c.label] === undefined ? 1 : LABELS[c.label]; };
+    const copy = function (c, i, w) { const t = Date.now(), f = copyIt(c, i, w); T.copy += Date.now() - t; return f; }, copyIt = function (c, i, w) { return info[c.tpl].ae ? c.tpl : M.make(c.tpl, c.t, 'FC · ' + nameOf(c), path.join(dir, 'fc-' + Date.now().toString(36) + i + 'v' + w + '.mogrt'), 0, w === 0); };
     // com cuidado: confere o texto que entrou e, se o Premiere nao aceitar, tenta outro jeito. ways: 0 = sem a previa, 1 = copia completa
     async function careful(c) {
       const I = info[c.tpl], tries = I.ae ? [0] : [way, 1 - way]; let err = '';
@@ -37,12 +37,12 @@
       if (halt) halt(n); if ((info[list[n].tpl].ok || 0) < 2) { await careful(list[n]); step(); continue; } // as duas primeiras de cada template
       const B = []; for (let i = n; i < list.length && B.length < 40 && (info[list[i].tpl].ok || 0) >= 2; i++) B.push(list[i]);
       const rows = B.map(function (c, i) { return [copy(c, n + i, way), c.a, c.b, base + c.l, nameOf(c), lab(c), info[c.tpl].ae ? c.t : ''].map(function (x) { return encodeURIComponent(String(x)); }).join('\t'); }).join('\n');
-      const r = await FC.host('fc_capMany', [rows, room, 4000]); T.calls++; if (!r.ok) { const e = new Error(r.error); e.count = n; throw e; }
+      const th = Date.now(), r = await FC.host('fc_capMany', [rows, room, 4000]); T.calls++; T.host += Date.now() - th; if (!r.ok) { const e = new Error(r.error); e.count = n; throw e; }
       let bad = false, lost = []; const n0 = n, R = r.value.split('\n'); R.forEach(function (l) { const v = l.split('\t'); const c = list[n]; if (bad) return; if (v[0] === '1' && (info[c.tpl].ae || verdict(decodeURIComponent(v[1]), M.size(c.tpl, c.t)) === 'sim')) { sum(v.slice(1)); step(); } else { bad = true; FC.log('legenda', String(n + 1), 'lote', v[0] === '1' ? 'texto nao entrou' : decodeURIComponent(v[1])); if (v[0] === '1') lost = B.slice(n - n0, R.length); } });
       for (const c of lost) await call('fc_capUndo', [base + c.l, c.a]);
       if (bad) { await careful(list[n]); step(); }
     }
-    const all = Date.now() - T.t0; FC.log('tempo por legenda (ms)', 'total ' + Math.round(all / n), 'importar ' + Math.round(T.imp / n), 'pior ' + T.max, 'resto ' + Math.round(T.rest / n), 'chamadas ' + T.calls);
+    const all = Date.now() - T.t0; FC.log('tempo por legenda (ms)', 'total ' + Math.round(all / n), 'importar ' + Math.round(T.imp / n), 'pior ' + T.max, 'resto ' + Math.round(T.rest / n), 'chamadas ' + T.calls, 'copias ' + Math.round(T.copy / n), 'premiere ' + Math.round(T.host / n));
     FC.log('legendas na timeline', String(n), 'faixas V' + (base + 1) + (layers > 1 ? ' a V' + (base + layers) : ''), 'jeito ' + way); return { count: n, from: from, to: to };
   }
   Object.assign(FC.timeline, { ready: true, put: put, old: old, remove: remove, verdict: verdict });
