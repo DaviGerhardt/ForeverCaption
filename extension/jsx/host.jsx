@@ -109,7 +109,7 @@ function fc_busy(tr, from, to) {
 function fc_capTracks(from, to, need) {
     try {
         var seq = app.project.activeSequence, n = seq.videoTracks.numTracks, base = n; from = Number(from); to = Number(to); need = Number(need);
-        while (base > 0 && !fc_busy(seq.videoTracks[base - 1], from, to)) base--;
+        while (base > 0 && !fc_busy(seq.videoTracks[base - 1], from, to) && !fc_foe(seq.videoTracks[base - 1], 0, to - from < 30 ? to - from : 30)) base--;
         if (base === 0) base = n > need ? 1 : 0;
         var miss = need - (n - base);
         if (miss > 0) {
@@ -124,24 +124,62 @@ function fc_capRead(c) { // o texto que o Premiere diz ter no clipe
     try { for (var i = 0; i < c.components.numItems; i++) { var P = c.components[i].properties; for (var j = 0; j < P.numItems; j++) if (/source text|texto de origem|texto origem|texto fonte/i.test(P[j].displayName)) return String(P[j].getValue()); } } catch (e) {}
     return "";
 }
+// ha clipe da pessoa (ou faixa trancada) neste trecho?
+function fc_foe(tr, from, to) {
+    try { if (tr.isLocked()) return true; } catch (e) {}
+    for (var j = 0; j < tr.clips.numItems; j++) { var c = tr.clips[j]; if (!fc_mine(c) && c.start.seconds < to && c.end.seconds > from) return true; }
+    return false;
+}
+// o clipe que comeca neste instante nesta faixa
+function fc_at(tr, sec, tol) {
+    for (var j = tr.clips.numItems - 1; j >= 0; j--) if (Math.abs(tr.clips[j].start.seconds - sec) < tol) return tr.clips[j];
+    return null;
+}
+// jeitos de dizer o instante da entrada e de encurtar; guarda o que este Premiere obedeceu
+var FC_IN = 0, FC_END = 0;
+function fc_when(way, ticks) { var t = new Time(); if (way === 1) { t.seconds = ticks / 254016000000; return t; } t.ticks = String(ticks); return way === 2 ? t : t.ticks; }
+function fc_cut(way, c, s, e) {
+    var t;
+    if (way === 0) c.end = fc_time(e);
+    else if (way === 1) { t = new Time(); t.seconds = e / 254016000000; c.end = t; }
+    else { t = new Time(); t.seconds = c.inPoint.seconds + (e - s) / 254016000000; c.outPoint = t; }
+}
 // poe um template na faixa. aeText so vale para template feito no After Effects
-// -> texto lido, inicio, fim, duracao de fabrica
-function fc_capPut(file, a, b, track, name, label, aeText, room) {
+// O Premiere ja respondeu uma coisa e fez outra: o clipe e sempre procurado na faixa, nunca pela resposta do importMGT.
+// O comeco da sequencia tambem tem que estar livre nesta faixa: e onde o clipe cai quando o instante nao e entendido.
+// quick = "1": a faixa ja foi conferida e o texto nao e lido de volta
+// -> texto lido, inicio, fim, duracao de fabrica, tempo da importacao, tempo do resto (0,001 s), jeitos usados
+function fc_capPut(file, a, b, track, name, label, aeText, room, quick) {
     var c = null;
     try {
-        var seq = app.project.activeSequence, tr = seq.videoTracks[Number(track)], tb = Number(seq.timebase) || 1, T = 254016000000;
-        var s = Math.round(Number(a) * T / tb) * tb, e = Math.max(s + tb, Math.round(Number(b) * T / tb) * tb);
-        if (!tr || fc_busy(tr, (s + tb * 1.5) / T, s / T + Number(room))) return "ERR|A faixa das legendas não está mais livre";
+        var seq = app.project.activeSequence, tr = seq.videoTracks[Number(track)], tb = Number(seq.timebase) || 1, T = 254016000000, w, why = "";
+        var s = Math.round(Number(a) * T / tb) * tb, e = Math.max(s + tb, Math.round(Number(b) * T / tb) * tb), tol = tb * 1.5 / T, at = s / T;
+        if (!tr || quick !== "1" && (fc_busy(tr, at + tol, at + Number(room)) || fc_foe(tr, 0, Number(room)))) return "ERR|A faixa das legendas não está mais livre";
         var f = new File(file); if (!f.exists) return "ERR|Não achei a cópia do template";
-        c = seq.importMGT(f.fsName, String(s), Number(track), 0);
-        if (!c) { for (var i = 0; i < tr.clips.numItems; i++) if (Math.abs(Number(tr.clips[i].start.ticks) - s) < tb) c = tr.clips[i]; }
-        if (!c) return "ERR|O Premiere não aceitou o template";
+        var t0 = new Date().getTime(), i0 = FC_IN, k;
+        for (k = 0; k < 3 && !c; k++) {
+            w = (i0 + k) % 3; var ret = null;
+            try { ret = seq.importMGT(f.fsName, fc_when(w, s), Number(track), 0); } catch (e0) { why += " entrada " + w + ": " + e0.message; }
+            c = fc_at(tr, at, tol);
+            if (c && fc_mine(c)) c = null; // e a legenda anterior, nao a nova
+            if (c) { FC_IN = w; break; }
+            var lost = at > tol ? fc_at(tr, 0, tol) : null;
+            if (lost && !fc_mine(lost)) { lost.name = FC_MARK + name; lost.remove(false, false); why += " entrada " + w + ": caiu no começo"; }
+            else if (!ret) return "ERR|O Premiere não aceitou o template" + why;
+            else why += " entrada " + w + ": não apareceu na faixa";
+        }
+        if (!c) return "ERR|O Premiere não colocou a legenda no ponto certo:" + why;
+        var t1 = new Date().getTime(), full = c.end.seconds - c.start.seconds, e1 = FC_END, fine = false;
         c.name = FC_MARK + name;
-        var full = c.end.seconds - c.start.seconds;
-        c.end = fc_time(e);
+        for (k = 0; k < 3 && !fine; k++) {
+            w = (e1 + k) % 3; try { fc_cut(w, c, s, e); } catch (e4) { why += " corte " + w + ": " + e4.message; }
+            var c2 = fc_at(tr, at, tol); fine = !!c2 && fc_mine(c2) && Math.abs(c2.end.seconds - e / T) < tol;
+            if (fine) { c = c2; FC_END = w; } else { why += " corte " + w + ": " + c.start.seconds.toFixed(2) + " a " + c.end.seconds.toFixed(2); if (!c2) { if (fc_mine(c)) c.remove(false, false); FC_END = (w + 1) % 3; return "ERR|O Premiere tirou a legenda do lugar ao cortar:" + why; } }
+        }
+        if (!fine) { c.remove(false, false); return "ERR|O Premiere não deixou cortar a legenda no tempo da fala:" + why; }
         if (aeText) {
             var ok = false, m = c.getMGTComponent();
-            for (var k = 0; m && k < m.properties.numItems && !ok; k++) {
+            for (k = 0; m && k < m.properties.numItems && !ok; k++) {
                 var v = m.properties[k].getValue(); if (typeof v !== "string" || v.indexOf("textEditValue") < 0) continue;
                 var q = aeText.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
                 v = v.replace(/("textEditValue"\s*:\s*)"(\\.|[^"\\])*"/, function (x, h) { return h + '"' + q + '"'; }).replace(/("fontTextRunLength"\s*:\s*)\[[^\]]*\]/, function (x, h) { return h + "[" + aeText.length + "]"; });
@@ -150,6 +188,30 @@ function fc_capPut(file, a, b, track, name, label, aeText, room) {
             if (!ok) { c.remove(false, false); return "ERR|Esse template não tem um texto que dê para trocar"; }
         }
         try { c.projectItem.setColorLabel(Number(label)); } catch (e2) {}
-        return "OK|" + [encodeURIComponent(aeText ? aeText : fc_capRead(c).slice(0, 4000)), c.start.seconds, c.end.seconds, full].join("\t");
+        return "OK|" + [encodeURIComponent(aeText || quick === "1" ? "" : fc_capRead(c).slice(0, 4000)), c.start.seconds, c.end.seconds, full, t1 - t0, new Date().getTime() - t1, encodeURIComponent("entrada " + FC_IN + " corte " + FC_END + (why ? " (" + why + ")" : ""))].join("\t");
     } catch (err) { try { if (c && fc_mine(c)) c.remove(false, false); } catch (e3) {} return fc_err(err); }
+}
+// varias legendas numa chamada so. Para depois de `ms` para o painel mostrar o andamento e poder cancelar.
+// rows: uma por linha, campos com encodeURIComponent separados por tab: arquivo, inicio, fim, faixa, nome, label, texto do After
+// -> uma linha por legenda tentada: 1 + resposta do fc_capPut, ou 0 + erro
+function fc_capMany(rows, room, ms) {
+    try {
+        var seq = app.project.activeSequence, L = String(rows).split("\n"), R = [], out = [], span = {}, i, j, k, t0 = new Date().getTime();
+        for (i = 0; i < L.length; i++) {
+            var c = L[i].split("\t"); for (j = 0; j < c.length; j++) c[j] = decodeURIComponent(c[j]); R.push(c); k = c[3];
+            if (!span[k]) span[k] = [Number(c[1]), Number(c[2])]; else span[k] = [Math.min(span[k][0], Number(c[1])), Math.max(span[k][1], Number(c[2]))];
+        }
+        // nada da pessoa pode estar no caminho, contando a duracao de fabrica do template
+        for (k in span) if (span.hasOwnProperty(k)) {
+            var tr = seq.videoTracks[Number(k)]; if (!tr) return "ERR|A faixa das legendas não está mais livre";
+            if (fc_foe(tr, 0, Number(room))) return "ERR|A faixa das legendas não está mais livre";
+            for (j = 0; j < tr.clips.numItems; j++) { var q = tr.clips[j]; if (q.start.seconds < span[k][1] + Number(room) && q.end.seconds > span[k][0] + 0.05 && (!fc_mine(q) || q.start.seconds > span[k][0] + 0.05)) return "ERR|A faixa das legendas não está mais livre"; }
+        }
+        for (i = 0; i < R.length; i++) {
+            c = R[i]; var r = fc_capPut(c[0], c[1], c[2], c[3], c[4], c[5], c[6], room, "1");
+            out.push(r.indexOf("OK|") === 0 ? "1\t" + r.slice(3) : "0\t" + encodeURIComponent(r.slice(4)));
+            if (r.indexOf("OK|") !== 0 || new Date().getTime() - t0 > Number(ms)) break;
+        }
+        return "OK|" + out.join("\n");
+    } catch (err) { return fc_err(err); }
 }
