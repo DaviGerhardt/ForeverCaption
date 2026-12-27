@@ -20,12 +20,14 @@
   const defaults = {
     model: 'preciso', keep: 1, direct: 1, words: 3, cas: 0, punc: 0, mul: 0, cens: 0, vert: 0,
     tracks: {},   // { A1: { n: nome, on: 1 } }
+    folks: {},    // { EU: a pessoa que usa, P...: outras vozes } { n: nome, auto: 1 = nome que ele deu }
     styles: null, // { A1: estilo da pessoa, q...: estilo rapido }
   };
   const c = FC.config = Object.assign({}, defaults, load(FC.paths.config));
   c.tracks = obj(c.tracks);
   if (!c.tl) c.tracks = {}; // nomes da versao de teste, que eram de arquivos e nao de faixas
-  if (c.tl !== 2) { Object.keys(c.tracks).forEach(function (k) { if (/^Faixa \d+$/.test(c.tracks[k].n)) c.tracks[k].ask = 1; }); c.tl = 2; } // a 0.1.4 criava faixas sozinha: pergunta de novo
+  if (c.tl !== 3) { Object.keys(c.tracks).forEach(function (k) { c.tracks[k].ask = 1; }); c.tl = 3; } // antes nao existia "Sou eu" nem "Varias pessoas": pergunta uma vez, com os nomes ja preenchidos
+  c.folks = obj(c.folks);
   if (!c.styles) c.styles = { qgrito: FC.style('Grito', { size: 78, color: '#ff4d4d', stroke: 35, label: 'Rose', fx: [fx('pop', 1), fx('wave', 0), fx('trem', 1, [90, 85])] }), qdeboche: FC.style('Deboche', { color: '#ffe03d', size: 50, label: 'Yellow', fx: [fx('pop', 0), fx('wave', 1), fx('trem', 0)] }) };
   let t = 0;
   FC.saveConfig = function (now) { clearTimeout(t); if (now === true) { t = 0; save(FC.paths.config, c); } else t = setTimeout(function () { FC.saveConfig(true); }, 300) || 1; };
@@ -36,6 +38,13 @@
     if (!c.tracks[id]) c.tracks[id] = { n: 'Faixa ' + n, on: 1, ask: 1 }; // ask: ninguem disse ainda de quem e
     if (!c.styles[id]) c.styles[id] = FC.style('', { color: COLORS[(n - 1) % 6], label: LABELS[(n - 1) % 6] });
     return c.tracks[id];
+  };
+  // Pessoa: a dona de uma faixa (A1, A2...), quem usa o plugin (EU) ou uma voz que ele separou (P...)
+  FC.person = function (id, n) {
+    if (id[0] === 'A') return FC.track(id);
+    if (!c.folks[id]) { let k = 1; const has = function (x) { return Object.keys(c.folks).some(function (y) { return c.folks[y].n === x; }); }; while (has('Pessoa ' + k)) k++; c.folks[id] = n ? { n: n } : { n: id === 'EU' ? 'Eu' : 'Pessoa ' + k, auto: 1 }; }
+    if (!c.styles[id]) { const u = {}; Object.keys(c.folks).concat(Object.keys(c.tracks)).forEach(function (y) { if (c.styles[y]) u[c.styles[y].color] = 1; }); let i = id === 'EU' ? 0 : COLORS.findIndex(function (x) { return !u[x]; }); if (i < 0) i = Object.keys(c.folks).length % 6; c.styles[id] = FC.style('', { color: COLORS[i], label: LABELS[i] }); }
+    return c.folks[id];
   };
   FC.quick = function () { return Object.keys(c.styles).filter(function (k) { return k[0] === 'q'; }); };
 

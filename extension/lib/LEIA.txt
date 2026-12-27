@@ -1,0 +1,2 @@
+ONNX Runtime Web 1.14.0 - Copyright (c) Microsoft Corporation - MIT License - https://github.com/microsoft/onnxruntime
+Modelo de voz (baixado na primeira vez): CAM++ LM do WeSpeaker, treinado no VoxCeleb - https://github.com/wenet-e2e/wespeaker

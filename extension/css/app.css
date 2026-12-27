@@ -43,7 +43,7 @@ h2{margin:0 0 8px;font-size:14px;font-weight:650;color:#c9ced8}
 .trk em{font-style:normal;font-weight:650;color:var(--muted)}
 .trk input{width:100%;height:40px;border:0;border-radius:9px;background:none;padding:0 8px;font-weight:600;font-size:15px}.trk input:hover,.trk input:focus{background:#181b22}
 .trk.off input{color:var(--faint)}
-.trk.ear{grid-template-columns:28px minmax(0,1fr) 34px 112px;gap:6px}.trk.ear .ic{width:34px;height:34px}.trk.ear select{font-size:13px;padding-left:8px;padding-right:4px}.dlg .who{width:100%;max-width:420px;padding:18px 14px}.dlg .who .trk,.dlg .who .r{background:none;padding:0;animation:none;border-radius:0}.dlg .who .r{margin-top:14px}
+.trk.ear{grid-template-columns:28px minmax(0,1fr) 34px 112px;gap:6px}.trk.ear .ic{width:34px;height:34px}.trk.ear select{font-size:13px;padding-left:6px;padding-right:0}.dlg .who{width:100%;max-width:420px;padding:18px 14px}.dlg .who .trk,.dlg .who .r{background:none;padding:0;animation:none;border-radius:0}.dlg .who .r{margin-top:14px}
 .snd{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:8px;align-items:center;padding:0 0 10px 34px;color:#f0c38e;font-size:13px}
 select{height:40px;border-radius:10px;border:1px solid var(--line2);background:#161920;padding:0 8px;width:100%}
 
@@ -112,3 +112,5 @@ textarea,input{user-select:text;-webkit-user-select:text}
 #up .bar{height:4px;margin:16px 0 8px;visibility:hidden}#up .run .bar{visibility:visible}#up .upa{display:flex;gap:8px;margin-top:16px}#up .upa .btn{flex:1}#up .run .upa{opacity:.4;pointer-events:none}#up small.bad{color:#ff9d9d}
 @media(max-width:330px){.ph0{gap:7px;padding-left:10px}.ph0 span{display:none}.seg button{letter-spacing:-.02em}.trk{grid-template-columns:28px minmax(0,1fr) 112px;gap:6px}.seg button{font-size:12px}.tabs{padding:0 8px 8px}.view{padding:14px 10px}.sl{grid-template-columns:74px minmax(0,1fr) 32px}.ln{grid-template-columns:62px minmax(0,1fr)}}
 @media(max-width:285px){.seg button{font-size:11px}}
+.trk.vz{grid-template-columns:14px minmax(0,1fr) 40px;gap:10px}.trk.vz u{width:12px;height:12px;border-radius:50%}.trk.vz .ic{width:36px;height:36px;font-size:20px;color:var(--muted)}
+.trk select{font-size:14px;padding-left:8px;padding-right:0}
