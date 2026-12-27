@@ -33,6 +33,7 @@
     context: [
       { word: 'resto', before: /^(tem|tenho|tinha|tens|temos|usei|usa|gastei)$/, end: 1, to: 'ress' },
       { word: 'atira', before: /^(\d{2,}|dez|vinte|trinta|quarenta|cinquenta|cem|mil)$/, after: /^(no|na|nele|nela)$/, comma: 1, to: 'tiro' },
+      { word: 'tira', before: /^(\d{2,}|dez|vinte|trinta|quarenta|cinquenta|cem|mil)$/, after: /^(no|na|nele|nela)$/, comma: 1, to: 'tiro' },
       { word: 'leão', before: /^(dessa|essa|da|na|a|uma|pela|nessa)$/, to: 'Neon' },
       { word: 'chora', before: /^(a|uma|da|na|essa|dessa|nessa|minha|sua|tua|pela|as|duas)$/, to: 'Shorty' },
       { word: 'trade', after: /^(aí|ai|ali|um|dois|ele|ela)$/, to: 'tradei' },
