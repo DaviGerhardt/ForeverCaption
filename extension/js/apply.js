@@ -16,9 +16,10 @@
     clean(); FC.mkdirp(dir); if (!list.length) return { count: 0 };
     const info = {}; list.forEach(function (c) { if (info[c.tpl]) return; if (!fs.existsSync(c.tpl)) throw new Error('não achei o template “' + path.basename(c.tpl) + '”'); try { info[c.tpl] = M.info(c.tpl); } catch (e) { throw new Error(path.basename(c.tpl, '.mogrt') + ': ' + e.message); } });
     const from = list[0].a, to = Math.max.apply(null, list.map(function (c) { return c.b; })), room = Math.max.apply(null, Object.keys(info).map(function (k) { return info[k].ae ? 30 : info[k].dur + 1; }).concat(12)), layers = Math.max.apply(null, list.map(function (c) { return c.l; })) + 1;
-    const base = Number(await call('fc_capTracks', [from - 0.05, to + room, layers])); let n = 0;
+    const where = (await call('fc_capTracks', [from - 0.05, to + room, layers])).split('\t'), base = Number(where[0]), tb = Number(where[1]); let n = 0;
+    const frame = function (s) { return Math.round(s * 254016000000 / tb); }, ticks = function (c) { return Math.max(1, frame(c.b) - frame(c.a)) * tb; };
     const T = { t0: Date.now(), copy: 0, host: 0, in: 0, look: 0, imp: 0, rest: 0, calls: 0, max: 0 }, sum = function (v) { T.imp += +v[4]; T.rest += +v[5]; T.max = Math.max(T.max, +v[4]); }, nameOf = function (c) { return c.t.replace(/\s+/g, ' ').slice(0, 60); }, lab = function (c) { return LABELS[c.label] === undefined ? 1 : LABELS[c.label]; };
-    const copy = function (c, i, w) { const t = Date.now(), f = copyIt(c, i, w); T.copy += Date.now() - t; return f; }, copyIt = function (c, i, w) { return info[c.tpl].ae ? c.tpl : M.make(c.tpl, c.t, 'FC · ' + nameOf(c), path.join(dir, 'fc-' + Date.now().toString(36) + i + 'v' + w + '.mogrt'), 0, w === 0); };
+    const copy = function (c, i, w) { const t = Date.now(), f = copyIt(c, i, w); T.copy += Date.now() - t; return f; }, copyIt = function (c, i, w) { return info[c.tpl].ae ? c.tpl : M.make(c.tpl, c.t, 'FC · ' + nameOf(c), path.join(dir, 'fc-' + Date.now().toString(36) + i + 'v' + w + '.mogrt'), 0, w === 0, w === 0 ? ticks(c) : 0); };
     // com cuidado: confere o texto que entrou e, se o Premiere nao aceitar, tenta outro jeito. ways: 0 = sem a previa, 1 = copia completa
     async function careful(c) {
       const I = info[c.tpl], tries = I.ae ? [0] : [way, 1 - way]; let err = '';

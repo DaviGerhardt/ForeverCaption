@@ -117,7 +117,7 @@ function fc_capTracks(from, to, need) {
             for (var i = 0; i < miss; i++) q.addTracks(1, seq.videoTracks.numTracks, 0);
             if (seq.videoTracks.numTracks < base + need) return "ERR|O Premiere não criou a faixa para as legendas. Crie uma faixa de vídeo vazia no topo e tente de novo";
         }
-        return "OK|" + base;
+        return "OK|" + base + "\t" + seq.timebase;
     } catch (e) { return fc_err(e); }
 }
 function fc_capRead(c) { // o texto que o Premiere diz ter no clipe
@@ -162,16 +162,17 @@ function fc_capPut(file, a, b, track, name, label, aeText, room, quick, has) {
             w = (i0 + k) % 3; var ret = null;
             try { ret = seq.importMGT(f.fsName, fc_when(w, s), Number(track), 0); } catch (e0) { why += " entrada " + w + ": " + e0.message; }
             c = fc_at(tr, at, tol);
-            if (c && fc_mine(c)) c = null; // e a legenda anterior, nao a nova
+            if (c && fc_mine(c) && c.name !== FC_MARK + name) c = null; // e a legenda anterior, nao a nova
             if (c) { FC_IN = w; break; }
             var lost = at > tol ? fc_at(tr, 0, tol) : null;
-            if (lost && !fc_mine(lost)) { lost.name = FC_MARK + name; lost.remove(false, false); why += " entrada " + w + ": caiu no começo"; }
+            if (lost && (!fc_mine(lost) || lost.name === FC_MARK + name)) { lost.name = FC_MARK + name; lost.remove(false, false); why += " entrada " + w + ": caiu no começo"; }
             else if (!ret) return "ERR|O Premiere não aceitou o template" + why;
             else why += " entrada " + w + ": não apareceu na faixa";
         }
         if (!c) return "ERR|O Premiere não colocou a legenda no ponto certo:" + why;
         var t1 = new Date().getTime(), full = c.end.seconds - c.start.seconds, e1 = FC_END, fine = false;
-        c.name = FC_MARK + name;
+        if (c.name !== FC_MARK + name) c.name = FC_MARK + name; // a copia ja vem com nome e duracao: mexer so se precisar
+        fine = Math.abs(c.end.seconds - e / T) < tol / 3;
         for (k = 0; k < 3 && !fine; k++) {
             w = (e1 + k) % 3; try { fc_cut(w, c, s, e); } catch (e4) { why += " corte " + w + ": " + e4.message; }
             var c2 = fc_at(tr, at, tol); fine = !!c2 && fc_mine(c2) && Math.abs(c2.end.seconds - e / T) < tol;
@@ -188,7 +189,7 @@ function fc_capPut(file, a, b, track, name, label, aeText, room, quick, has) {
             }
             if (!ok) { c.remove(false, false); return "ERR|Esse template não tem um texto que dê para trocar"; }
         }
-        try { c.projectItem.setColorLabel(Number(label)); } catch (e2) {}
+        try { if (c.projectItem) c.projectItem.setColorLabel(Number(label)); } catch (e2) {}
         return "OK|" + [encodeURIComponent(aeText ? "" : quick === "1" ? fc_capRead(c).slice(0, 4) : fc_capRead(c).slice(0, 4000)), c.start.seconds, c.end.seconds, full, t1 - t0, new Date().getTime() - t1 + t0 - z0, encodeURIComponent("entrada " + FC_IN + " corte " + FC_END + (why ? " (" + why + ")" : ""))].join("\t");
     } catch (err) { try { if (c && fc_mine(c)) c.remove(false, false); } catch (e3) {} return fc_err(err); }
 }

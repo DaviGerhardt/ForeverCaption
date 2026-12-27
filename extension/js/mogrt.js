@@ -60,14 +60,24 @@
   // how: 0 = marca nova no bloco do texto. O fim da marca e o tamanho do bloco e o Premiere confere: errado, recusa a copia.
   // 1 = sem marca: o Premiere aceita, mas joga fora texto e fonte. So os testes usam.
   // light = sem o video de previa, que so pesa na importacao
-  M.make = function (file, text, name, out, how, light) {
+  // ticks = duracao. O clipe ja nasce com o nome e o tamanho certos: cada mudanca feita depois custa caro no Premiere
+  const xe = (t) => t.replace(/[\x00-\x1f]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const born = function (xml, name, ticks) {
+    const el = (tag) => new RegExp('<' + tag + ' ObjectU?ID=(?:(?!</' + tag + '>)[\\s\\S])*</' + tag + '>', 'g'), sc = (xml.match(el('SubClip')) || []), nm = sc.length === 1 && /<Name>([^<]*)<\/Name>/.exec(sc[0]);
+    if (nm) ['SubClip', 'MasterClip'].forEach((t) => { xml = xml.replace(el(t), (x) => x.split(nm[0]).join('<Name>' + xe(name) + '</Name>')); });
+    const it = xml.match(el('VideoClipTrackItem')) || [], old = it.length === 1 && /<End>(\d+)<\/End>/.exec(it[0]); if (!old || /<Start>/.test(it[0]) || !(ticks > 0)) return xml;
+    return xml.split('<End>' + old[1] + '</End>').join('<End>' + ticks + '</End>').split('<OriginalDuration>' + old[1] + '<').join('<OriginalDuration>' + ticks + '<').replace(/<InPoint>(\d+)<\/InPoint>(\s*)<OutPoint>(\d+)<\/OutPoint>/g, (x, a, sp, b) => (b - a === +old[1] ? '<InPoint>' + a + '</InPoint>' + sp + '<OutPoint>' + (+a + ticks) + '</OutPoint>' : x));
+  };
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  M.make = function (file, text, name, out, how, light, ticks) {
     const v = parts(file), b = M.swap(v.blob, text), len = (b.length + 12).toString(16).padStart(8, '0'), h = crypto.createHash('md5').update(b).digest('hex').slice(0, 24) + len, id = [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
     let xml = v.xml.replace(RE, (m, a, old, val) => a + (how === 1 ? '' : ' BinaryHash="' + id + '"') + '>' + b.toString('base64') + (/\s*$/.exec(val)[0] || '') + '<');
+    if (ticks) xml = born(xml, name, ticks);
     // cada legenda e um item proprio no projeto: identidades novas, senao o Premiere pode reaproveitar a primeira
     // o definition.json aponta para a sequencia pelo mesmo codigo: se os dois nao baterem, o Premiere responde que pos o clipe e nao poe nada
     let def = v.def; const seen = {}; (xml.match(/ObjectUID="[^"]+"/g) || []).forEach((x) => { seen[x.slice(11, -1)] = guid(); }); Object.keys(seen).forEach((k) => { xml = xml.split(k).join(seen[k]); if (def) def = def.split(k).join(seen[k]); });
     const inner = M.zip(v.Y.map((x) => (x === v.p ? { name: x.name, data: v.gz ? zlib.gzipSync(Buffer.from(xml, 'utf8')) : Buffer.from(xml, 'utf8') } : x)));
-    if (def) try { const j = JSON.parse(def); j.capsuleID = guid(); j.capsuleName = name; ((j.capsuleNameLocalized || {}).strDB || []).forEach((x) => { x.str = name; }); const c = (j.clientControls || []).find((x) => x.type === 6 && x.value && x.value.strDB); if (c) c.value.strDB.forEach((x) => { x.str = text; }); def = JSON.stringify(j); } catch (e) {}
+    if (def) try { const j = JSON.parse(def); j.capsuleID = guid(); if (ticks && xml.includes('<End>' + ticks + '</End>')) Object.keys(j.sourceInfoLocalized || {}).forEach((k) => { const s = j.sourceInfoLocalized[k], g = gcd(ticks, TICKS); if (s.duration) s.duration = { scale: TICKS / g, value: ticks / g }; }); j.capsuleName = name; ((j.capsuleNameLocalized || {}).strDB || []).forEach((x) => { x.str = name; }); const c = (j.clientControls || []).find((x) => x.type === 6 && x.value && x.value.strDB); if (c) c.value.strDB.forEach((x) => { x.str = text; }); def = JSON.stringify(j); } catch (e) {}
     fs.writeFileSync(out, M.zip(v.Z.filter((x) => !light || !/^thumb\.mp4$/i.test(x.name)).map((x) => (x === v.g ? { name: x.name, data: inner } : x.name === 'definition.json' && def ? { name: x.name, data: Buffer.from(def, 'utf8') } : x)))); return out;
   };
   M.file = parts; root.FC_MOGRT = M; if (typeof module !== 'undefined' && module.exports) module.exports = M;
