@@ -43,6 +43,8 @@ h2{margin:0 0 8px;font-size:14px;font-weight:650;color:#c9ced8}
 .trk em{font-style:normal;font-weight:650;color:var(--muted)}
 .trk input{width:100%;height:40px;border:0;border-radius:9px;background:none;padding:0 8px;font-weight:600;font-size:15px}.trk input:hover,.trk input:focus{background:#181b22}
 .trk.off input{color:var(--faint)}
+.trk.ear{grid-template-columns:28px minmax(0,1fr) 34px 112px;gap:6px}.trk.ear .ic{width:34px;height:34px}.trk.ear select{font-size:13px;padding-left:8px;padding-right:4px}.dlg .who{width:100%;max-width:420px;padding:18px 14px}.dlg .who .trk,.dlg .who .r{background:none;padding:0;animation:none;border-radius:0}.dlg .who .r{margin-top:14px}
+.snd{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:8px;align-items:center;padding:0 0 10px 34px;color:#f0c38e;font-size:13px}
 select{height:40px;border-radius:10px;border:1px solid var(--line2);background:#161920;padding:0 8px;width:100%}
 
 .f{border-radius:14px;padding:4px;transition:background .2s;animation:rise .36s var(--ease) both}

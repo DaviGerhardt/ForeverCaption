@@ -1,42 +1,102 @@
 // ForeverCaption - by revmpt
-// Ponte com a timeline. `ready` fica falso ate os testes no Premiere: ler o audio do clipe ou do I/O e
-// colocar as legendas entram aqui, sem mexer no resto do painel.
-//   capture() -> { tracks: [{ id, pcm, t0 }], from, to }
-//   apply(captions, styles) -> { count }
+// Ponte com a timeline. Le o som direto dos arquivos que estao nela; nada e exportado nem alterado.
+//   scan()       -> { from, to, tracks: [{ id, name, clips }] }   rapido, sem abrir o som
+//   capture(s)   -> { tracks: [{ id, pcm, t0 }], from, to }
+//   apply(captions, styles) entra depois dos testes no Premiere: ate la `ready` fica falso
 (function () {
   'use strict';
-  const FC = window.FC, S = window.FC_SOUND;
-  const MAX = 700 * 1048576;
-  // Qual pessoa e este arquivo? Pelo nome dele, nunca pela ordem: "eu2.mp3" e a mesma pessoa de "eu.mp3".
-  // tracks = as faixas ja conhecidas { A1: { n, f } }; -> ['A2', 'A1', ...] na ordem dos arquivos
-  function match(names, tracks) {
-    const full = function (n) { return String(n || '').trim().toLowerCase(); }, base = function (n) { return full(n).replace(/[\s_()\-.]*\d*[\s_()\-.]*$/, ''); };
-    const out = names.map(function () { return ''; }), used = {}, ids = Object.keys(tracks);
-    [full, base].forEach(function (key) {
-      names.forEach(function (n, i) {
-        const k = key(n); if (out[i] || !k || names.filter(function (m) { return key(m) === k; }).length > 1) return; // "faixa 1" e "faixa 2": pessoas diferentes
-        const id = ids.find(function (d) { return !used[d] && (key(tracks[d].f) === k || key(tracks[d].n) === k); });
-        if (id) { out[i] = id; used[id] = 1; }
-      });
+  const FC = window.FC, S = window.FC_SOUND, M = window.FC_MP4, { fs, path } = FC.node, R = S.RATE;
+  const MAX = 3600, STEP = 120, base = function (f) { return path.basename(f); };
+
+  function parse(v) {
+    const L = v.split('\n'), h = L.shift().split('\t');
+    return { mode: h[0], from: +h[1], to: +h[2], none: +h[3], clips: L.filter(Boolean).map(function (r) { const c = r.split('\t'); return { tr: +c[0], name: decodeURIComponent(c[1]), a: +c[2], b: +c[3], i: +c[4], o: +c[5], use: c[6] === '1', rev: c[7] === '1', file: decodeURIComponent(c[8]).replace(/^\\\\\?\\/, '') }; }) };
+  }
+
+  // De qual som do arquivo cada clipe e? O Premiere nao conta. Mas os sons do mesmo video entram juntos, em
+  // faixas seguidas e na ordem do arquivo. Se algum foi apagado, vale o que os outros cortes mostram.
+  // Sem nenhum corte completo para comparar, fica `guess` e o painel pergunta. saved(faixa, sons) = o que ja foi respondido
+  // count(file) = quantos sons o arquivo tem
+  function assign(clips, count, saved) {
+    const G = {}, know = {}; clips.forEach(function (c) { c.n = count(c.file); const k = [c.file, c.a.toFixed(2), c.i.toFixed(2)].join('|'); (G[k] = G[k] || []).push(c); });
+    const left = [];
+    Object.keys(G).forEach(function (k) {
+      const g = G[k].sort(function (x, y) { return x.tr - y.tr; }), n = g[0].n;
+      if (n < 2) g.forEach(function (c) { c.st = 0; });
+      else if (g.length % n === 0) g.forEach(function (c, i) { c.st = Math.floor(i / (g.length / n)); know[c.file + '|' + c.tr] = know[n + '|' + c.tr] = c.st; });
+      else left.push(g);
     });
-    let n = 1; return out.map(function (id) { if (id) return id; while (used['A' + n] || tracks['A' + n]) n++; used['A' + n] = 1; return 'A' + n; });
+    left.forEach(function (g) { g.forEach(function (c) { const a = know[c.file + '|' + c.tr], b = know[c.n + '|' + c.tr]; const v = a !== undefined ? a : b !== undefined ? b : saved ? saved(c.tr, c.n) : undefined; c.guess = v === undefined; c.st = c.guess ? Math.min(c.tr, c.n) - 1 : v; }); });
+    return clips;
   }
-  // enquanto isso: o som vem de arquivos escolhidos pela pessoa, um arquivo por faixa
-  async function fromFiles(files) {
-    const tracks = [], name = function (f) { return f.name.replace(/\.[^.]+$/, ''); }, ids = match(Array.from(files).map(name), FC.config.tracks); let end = 0;
-    for (let i = 0; i < files.length; i++) {
-      const f = files[i]; if (f.size > MAX) throw new Error('“' + f.name + '” é grande demais para o teste');
-      const ab = await f.arrayBuffer(), u = new Uint8Array(ab); let pcm;
-      if (u[0] === 82 && u[1] === 73 && u[8] === 87) pcm = S.readWav(u);
-      else {
-        const cx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 16000, 16000); let b;
-        try { b = await cx.decodeAudioData(ab); } catch (e) { throw new Error('não consegui abrir “' + f.name + '”, tente em WAV ou MP3'); }
-        pcm = new Float32Array(b.length); for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let k = 0; k < d.length; k++) pcm[k] += d[k] / b.numberOfChannels; }
-        pcm = S.resample(pcm, b.sampleRate);
-      }
-      tracks.push({ id: ids[i], pcm: pcm, t0: 0, name: name(f) }); end = Math.max(end, pcm.length / S.RATE);
+
+  function sounds(file) {
+    if (!fs.existsSync(file)) throw new Error('não achei o arquivo “' + base(file) + '”');
+    const m = M.open(file); if (m && !m.audio.length) throw new Error('“' + base(file) + '” não tem som'); return m;
+  }
+  async function scan() {
+    const r = await FC.host('fc_scan'); if (!r.ok) throw new Error(r.error);
+    const s = parse(r.value); if (s.to - s.from > MAX) throw new Error('o trecho tem mais de 1 hora, escolha um menor');
+    if (!s.clips.some(function (c) { return c.use; })) throw new Error(s.none ? 'esse trecho é uma sequência dentro de outra, abra a de dentro para transcrever' : 'não tem som nesse trecho');
+    assign(s.clips, function (f) { try { const m = sounds(f); return m ? m.audio.length : 1; } catch (e) { return 1; } }, function (tr, n) { const k = FC.config.tracks['A' + tr]; return k && k.snd ? k.snd[n] : undefined; });
+    const T = {}; s.clips.forEach(function (c) { if (!c.use) return; const id = 'A' + c.tr; (T[id] = T[id] || { id: id, name: /^(audio|áudio|faixa)\s*\d*$/i.test(c.name.trim()) ? '' : c.name.trim(), clips: [] }).clips.push(c); });
+    FC.log('timeline', s.mode, (s.to - s.from).toFixed(1) + ' s', s.clips.map(function (c) { return 'A' + c.tr + (c.use ? '' : '(fora)') + '=som ' + (c.st + 1) + '/' + c.n + (c.guess ? '?' : ''); }).slice(0, 12).join(' '));
+    return { from: s.from, to: s.to, none: s.none, tracks: Object.keys(T).map(function (k) { return T[k]; }).sort(function (a, b) { return a.id.slice(1) - b.id.slice(1); }) };
+  }
+
+  async function decode(ab) { // -> mono, 16 kHz
+    const b = await new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, R, R).decodeAudioData(ab), n = b.numberOfChannels, x = new Float32Array(b.length);
+    for (let c = 0; c < n; c++) { const d = b.getChannelData(c); for (let k = 0; k < d.length; k++) x[k] += d[k] / n; }
+    return x;
+  }
+  let last = { key: '', pcm: null };
+  async function whole(file) { // WAV, MP3 e afins: abre inteiro
+    const st = fs.statSync(file), key = file + st.mtimeMs; if (last.key === key) return last.pcm;
+    if (/\.(mkv|avi|mxf|webm)$/i.test(file)) throw new Error('ainda não leio ' + path.extname(file).slice(1).toUpperCase() + ' (“' + base(file) + '”), use MP4 ou MOV'); if (st.size > 700 * 1048576) throw new Error('“' + base(file) + '” é grande demais');
+    const u = fs.readFileSync(file); let pcm;
+    try { pcm = u[0] === 82 && u[1] === 73 && u[8] === 87 ? S.readWav(new Uint8Array(u.buffer, u.byteOffset, u.length)) : await decode(u.buffer.slice(u.byteOffset, u.byteOffset + u.length)); } catch (e) { throw new Error('não consegui ler o som de “' + base(file) + '”'); }
+    last = { key: key, pcm: pcm }; return pcm;
+  }
+  // som do arquivo entre a e b (segundos do arquivo)
+  async function sound(file, st, a, b, halt) {
+    const out = new Float32Array(Math.max(0, Math.round((b - a) * R))), m = sounds(file);
+    if (!m) { const x = await whole(file), s = Math.round(a * R); out.set(x.subarray(Math.max(0, s), Math.max(0, Math.min(x.length, s + out.length))), Math.max(0, -s)); return out; }
+    const t = m.audio[st]; if (!t.ok) throw new Error('não consegui ler o som de “' + base(file) + '” (formato ' + t.codec.trim() + ')');
+    for (let p = a; p < b; p += STEP) {
+      if (halt) halt(); const e = Math.min(b, p + STEP), r = t.pcm ? M.pcm(file, t, p, e) : M.read(file, t, p, e); if (!r) continue; let x;
+      if (t.pcm) x = S.resample(r.x, r.sr); else try { x = await decode(r.data.buffer.slice(r.data.byteOffset, r.data.byteOffset + r.data.length)); } catch (err) { throw new Error('não consegui abrir o som de “' + base(file) + '”'); }
+      const from = Math.round((p - a) * R), to = Math.min(out.length, Math.round((e - a) * R)), shift = Math.round((r.t - a) * R); // o pedaco lido comeca um pouco antes
+      for (let k = from; k < to; k++) { const q = k - shift; if (q >= 0 && q < x.length) out[k] = x[q]; }
     }
-    return { tracks: tracks, from: 0, to: end };
+    return out;
   }
-  FC.timeline = { ready: false, fromFiles: fromFiles, match: match };
+  // um clipe da timeline, so a parte entre from e to, ja na velocidade dele
+  async function clip(c, from, to, halt) {
+    const a = Math.max(c.a, from), b = Math.min(c.b, to), sp0 = (c.o - c.i) / (c.b - c.a), sp = Math.abs(sp0 - 1) < 0.005 || !(sp0 > 0) ? 1 : sp0;
+    const i = c.rev ? c.o - (b - c.a) * sp : c.i + (a - c.a) * sp, x = await sound(c.file, c.st, i, i + (b - a) * sp, halt); if (c.rev) x.reverse();
+    if (sp === 1) return { a: a, x: x };
+    const y = new Float32Array(Math.round((b - a) * R)); for (let k = 0; k < y.length; k++) { const q = k * sp, f = Math.floor(q); y[k] = (x[f] || 0) * (1 - q + f) + (x[f + 1] || 0) * (q - f); } return { a: a, x: y };
+  }
+  async function capture(s, halt) {
+    const tracks = [];
+    for (const t of s.tracks) {
+      const pcm = new Float32Array(Math.round((s.to - s.from) * R));
+      for (const c of t.clips) { const r = await clip(c, s.from, s.to, halt), o = Math.round((r.a - s.from) * R); for (let k = 0; k < r.x.length && o + k < pcm.length; k++) pcm[o + k] += r.x[k]; }
+      tracks.push({ id: t.id, pcm: pcm, t0: s.from });
+    }
+    return { tracks: tracks, from: s.from, to: s.to };
+  }
+
+  // toca 4 segundos da parte mais falada, para saber de quem e a faixa
+  let cx = null, node = null;
+  function hush() { if (node) { try { node.onended = null; node.stop(); } catch (e) {} node = null; } }
+  async function listen(s, id, done) {
+    hush(); const t = s.tracks.find(function (x) { return x.id === id; }), end = Math.min(s.to, s.from + 120), x = (await capture({ from: s.from, to: end, tracks: [t] })).tracks[0].pcm;
+    const e = S.energy(x), n = Math.min(400, e.length); let sum = 0, best = -1e9, at = 0; const lin = e.map(function (v) { return Math.max(v, -60); });
+    for (let k = 0; k < lin.length; k++) { sum += lin[k]; if (k >= n) sum -= lin[k - n]; if (k >= n - 1 && sum > best) { best = sum; at = k - n + 1; } }
+    const y = x.slice(at * R / 100, (at + n) * R / 100); if (!y.length) return done();
+    cx = cx || new (window.AudioContext || window.webkitAudioContext)(); const b = cx.createBuffer(1, y.length, R); b.copyToChannel(y, 0); if (cx.state === 'suspended') await cx.resume();
+    node = cx.createBufferSource(); node.buffer = b; node.connect(cx.destination); node.onended = function () { node = null; done(); }; node.start();
+  }
+  FC.timeline = { ready: false, scan: scan, capture: capture, listen: listen, hush: hush, assign: assign, parse: parse, seek: function (t) { return FC.host('fc_seek', [t]); } };
 })();

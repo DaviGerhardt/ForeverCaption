@@ -24,6 +24,7 @@
   };
   const c = FC.config = Object.assign({}, defaults, load(FC.paths.config));
   c.tracks = obj(c.tracks);
+  if (!c.tl) { c.tracks = {}; c.tl = 1; } // nomes da versao de teste, que eram de arquivos e nao de faixas
   if (!c.styles) c.styles = { qgrito: FC.style('Grito', { size: 78, color: '#ff4d4d', stroke: 35, label: 'Rose', fx: [fx('pop', 1), fx('wave', 0), fx('trem', 1, [90, 85])] }), qdeboche: FC.style('Deboche', { color: '#ffe03d', size: 50, label: 'Yellow', fx: [fx('pop', 0), fx('wave', 1), fx('trem', 0)] }) };
   let t = 0;
   FC.saveConfig = function (now) { clearTimeout(t); if (now === true) { t = 0; save(FC.paths.config, c); } else t = setTimeout(function () { FC.saveConfig(true); }, 300) || 1; };

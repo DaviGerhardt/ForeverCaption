@@ -34,9 +34,9 @@
   }
   function v0() {
     const L = people(), d = U.last;
-    return getCard() + '<div>' + goBtn() + (FC.timeline.ready ? '<div style="margin-top:8px">' + sw('flip:direct', C.direct, 'Aplicar direto', 'A legenda já entra na timeline com o seu estilo') + '</div>' : '<p class="note">Versão de teste: o botão abre uma janela para você escolher os áudios, um por pessoa. Ele ainda não lê a timeline.</p>') + '</div>' +
+    return getCard() + '<div>' + goBtn() + (FC.timeline.ready ? '<div style="margin-top:8px">' + sw('flip:direct', C.direct, 'Aplicar direto', 'A legenda já entra na timeline com o seu estilo') + '</div>' : '<p class="note">Selecione um clipe ou marque I e O na timeline. Por enquanto ele para nas Falas: pôr a legenda na timeline é a próxima parte.</p>') + '</div>' +
       (d && !U.job ? '<div class="done"><span>' + d.n + (d.n === 1 ? ' fala' : ' falas') + ' em ' + sec(d.sec) + ' segundos</span>' + (d.n ? '<button class="btn" data-a="tab:1">Revisar</button>' : '') + '</div>' : '') +
-      (L.length ? '<div><h2>Quem fala em cada faixa</h2>' + L.map(function (id) { const t = who(id); return '<div class="trk ' + (t.on ? '' : 'off') + '"><em>' + id + '</em><input data-n="' + id + '" value="' + esc(t.n) + '" maxlength="24" aria-label="Nome da faixa ' + id + '"><select data-o="' + id + '" aria-label="Uso da faixa ' + id + '"><option value="1"' + (t.on ? ' selected' : '') + '>Transcrever</option><option value="0"' + (t.on ? '' : ' selected') + '>Ignorar</option></select></div>'; }).join('') + '</div>' : '') +
+      (L.length ? '<div><h2>Quem fala em cada faixa</h2>' + L.map(function (id) { return trk(id); }).join('') + '</div>' : '') +
       '<div><h2>Palavras por vez</h2>' + seg('words', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, 'Frase']]) + '</div><div><h2>Letras</h2>' + seg('cas', [[0, 'minúsculo'], [1, 'Como falado'], [2, 'MAIÚSCULO']]) + '</div>';
   }
 
@@ -135,23 +135,38 @@
   // ---------- transcrever ----------
   function run() {
     if (U.job) return; if (!E.has()) { getModel(); toast('Baixando o transcritor primeiro'); return; }
-    if (P.falas.length) { ask('Trocar as falas de agora?', 'As falas que estão na lista saem e entram as novas.', 'Trocar', pickFiles); return; }
-    pickFiles();
+    if (P.falas.length) { ask('Trocar as falas de agora?', 'As falas que estão na lista saem e entram as novas.', 'Trocar', look); return; }
+    look();
   }
-  function pickFiles() { preheat(); $('files').value = ''; $('files').click(); }
-  $('files').addEventListener('change', function () { const L = Array.from(this.files).slice(0, 8); if (L.length) start(function () { return FC.timeline.fromFiles(L); }); });
-  async function start(load) {
+  // ve o que esta na timeline; faixa nova: pergunta de quem e, uma vez so
+  let shot = null, looking = false;
+  async function look() {
+    if (looking) return; looking = true; preheat();
+    try {
+      const s = await FC.timeline.scan(); shot = s;
+      s.tracks.forEach(function (t) { const first = !C.tracks[t.id], k = FC.track(t.id); if (first) { k.n = t.name || k.n; k.ask = 1; } if (t.clips.some(function (c) { return c.guess; })) k.ask = 1; }); FC.saveConfig();
+      if (s.tracks.some(function (t) { return C.tracks[t.id].ask; })) names(); else start(s);
+    } catch (e) { FC.log('timeline', why(e)); notice('Não deu para transcrever', big(why(e)) + '.'); } finally { looking = false; }
+  }
+  const big = function (m) { return m.charAt(0).toUpperCase() + m.slice(1); };
+  const PLAY = '<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 1.500v11l9-5.500z"/></svg>', STOP = '<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="2" width="10" height="10" rx="2"/></svg>';
+  function names() {
+    yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who"><b>Quem fala em cada faixa?</b><p>Só desta vez. Ponha em Ignorar as faixas sem fala, como a do jogo.</p>' + shot.tracks.map(function (t) { return trk(t.id, true) + which(t); }).join('') + '<div class="r"><button class="btn p" data-a="named">Transcrever</button><button class="btn" data-a="close">Agora não</button></div></div></div>';
+  }
+  // o video tem varios sons e nao da para saber qual esta nesta faixa: a pessoa ouve e escolhe
+  function which(t) { const g = t.clips.find(function (c) { return c.guess; }); if (!g) return ''; let o = ''; for (let i = 0; i < g.n; i++) o += '<option value="' + i + '"' + (i === g.st ? ' selected' : '') + '>Som ' + (i + 1) + ' do vídeo</option>'; return '<label class="snd"><span>Ouça e escolha o som certo</span><select data-w="' + t.id + '" aria-label="Som da faixa ' + t.id + '">' + o + '</select></label>'; }
+  function trk(id, ear) { const t = who(id); return '<div class="trk ' + (t.on ? '' : 'off') + (ear ? ' ear' : '') + '"><em>' + id + '</em><input data-n="' + id + '" value="' + esc(t.n) + '" maxlength="24" aria-label="Nome da faixa ' + id + '">' + (ear ? '<button class="ic" data-a="ear:' + id + '" title="Ouvir um pedaço" aria-label="Ouvir a faixa ' + id + '">' + PLAY + '</button>' : '') + '<select data-o="' + id + '" aria-label="Uso da faixa ' + id + '"><option value="1"' + (t.on ? ' selected' : '') + '>Transcrever</option><option value="0"' + (t.on ? '' : ' selected') + '>Ignorar</option></select></div>'; }
+  async function start(plan) {
     const old = P.falas, me = U.job = { stop: false, h: null, wait: true }; U.pct = 0; U.last = null; U.sel = ''; P.falas = []; draw(); const t0 = Date.now();
     try {
-      const cap = await load(); if (me.stop) throw new Error('cancelado');
-      cap.tracks.forEach(function (t) { const first = !C.tracks[t.id], k = FC.track(t.id); if (first && t.name) k.n = t.name.slice(0, 24); if (t.name) k.f = t.name; }); FC.saveConfig();
-      const use = cap.tracks.filter(function (t) { return C.tracks[t.id].on; }); if (!use.length) throw new Error('todas as faixas estão em Ignorar');
+      const halt = function () { if (me.stop) throw new Error('cancelado'); }, on = plan.tracks.filter(function (t) { return C.tracks[t.id].on; }); if (!on.length) throw new Error('todas as faixas desse trecho estão em Ignorar');
+      const cap = await FC.timeline.capture({ from: plan.from, to: plan.to, tracks: on }, halt), use = cap.tracks; halt();
       if (U.tab === 0) draw();
       me.h = E.transcribe({ tracks: use, from: cap.from, to: cap.to, glossary: G.get() }, function (F) { me.wait = false; F.forEach(function (f) { if (!f.id) f.id = newId(); }); const none = !P.falas.length; P.falas = F; if (U.tab === 1) { if (none) draw(); else list(true); } }, function (x) { U.pct = x; me.wait = false; prog(); });
       const r = await me.h.p; r.falas.forEach(function (f) { if (!f.id) f.id = newId(); }); P.falas = r.falas; P.flush();
-      U.last = { n: r.falas.length, sec: (Date.now() - t0) / 1000 }; U.job = null; if (!r.falas.length) toast('Não achei fala nesse som'); else if (U.tab === 0) go(1);
+      U.last = { n: r.falas.length, sec: (Date.now() - t0) / 1000 }; U.job = null; if (plan.none) notice('Uma parte ficou de fora', 'Nesse trecho tem uma sequência dentro de outra, e eu ainda não ouço a de dentro. Abra ela e transcreva lá.'); if (!r.falas.length) toast('Não achei fala nesse som'); else if (U.tab === 0) go(1);
     } catch (e) {
-      U.job = null; P.falas = old; const m = why(e); if (m === 'cancelado') toast('Transcrição cancelada'); else { FC.log('transcrever', m); notice('Não deu para transcrever', m.charAt(0).toUpperCase() + m.slice(1) + '.'); }
+      U.job = null; P.falas = old; const m = why(e); if (m === 'cancelado') toast('Transcrição cancelada'); else { FC.log('transcrever', m); notice('Não deu para transcrever', big(m) + '.'); }
     }
     draw();
   }
@@ -175,13 +190,15 @@
   // ---------- acoes ----------
   const press = function (k, b) { C[k] = C[k] ? 0 : 1; b.setAttribute('aria-pressed', !!C[k]); FC.saveConfig(); };
   const A = {
-    tab: function (i) { go(+i); }, cfg: function () { if (over.querySelector('.sheet')) A.close(); else { updMsg = ''; cfg(); } }, close: function () { const s = !!over.querySelector('.sheet'); over.innerHTML = ''; yes = null; if (s) draw(); }, yes: function () { const f = yes; over.innerHTML = ''; yes = null; f(); },
-    run: run, cancel: function () { if (U.job) { U.job.stop = true; if (U.job.h) U.job.h.stop(); } }, dl: getModel, nodl: E.stopDownload, upd: function () { check(true); },
+    tab: function (i) { go(+i); }, cfg: function () { if (over.querySelector('.sheet')) A.close(); else { updMsg = ''; cfg(); } }, close: function () { FC.timeline.hush(); const s = !!over.querySelector('.sheet'); over.innerHTML = ''; yes = null; if (s) draw(); }, yes: function () { const f = yes; over.innerHTML = ''; yes = null; f(); },
+    run: run, named: function () { FC.timeline.hush(); shot.tracks.forEach(function (t) { const k = C.tracks[t.id]; delete k.ask; t.clips.forEach(function (c) { if (c.guess) (k.snd = k.snd || {})[c.n] = c.st; }); }); FC.saveConfig(); over.innerHTML = ''; start(shot); },
+    ear: function (id, b) { const was = b.dataset.on; over.querySelectorAll('[data-a^=ear]').forEach(function (x) { delete x.dataset.on; x.innerHTML = PLAY; }); FC.timeline.hush(); if (was) return; b.dataset.on = 1; b.innerHTML = STOP; const off = function () { delete b.dataset.on; b.innerHTML = PLAY; }; FC.timeline.listen(shot, id, off).catch(function (e) { off(); toast(big(why(e))); }); },
+    cancel: function () { if (U.job) { U.job.stop = true; if (U.job.h) U.job.h.stop(); } }, dl: getModel, nodl: E.stopDownload, upd: function () { check(true); },
     flip: function (k, b) { press(k, b); }, mul: function (b) { press('mul', b); list(); }, keep: function (b) { press('keep', b); if (C.keep) preheat(); },
     seg: function (k, v, b) { const x = k === 'model' ? v : +v; if (C[k] === x) return; if (k === 'model' && (U.dl || U.job)) { toast(U.dl ? 'Espere o download terminar' : 'Espere a transcrição terminar'); return; } C[k] = x; FC.saveConfig(); const g = b.parentNode; g.style.setProperty('--i', Array.from(g.children).indexOf(b)); Array.from(g.children).forEach(function (y) { y.classList.toggle('on', y === b); }); if (k === 'model') { U.err = ''; E.stop(); preheat(); setTimeout(function () { if (over.querySelector('.sheet')) cfg(true); }, 420); } },
     sel: function (id) {
       const p = U.sel && node(U.sel), f = byId(id), e = node(id); if (p) { slide(p, false); p.firstChild.setAttribute('aria-expanded', false); }
-      if (U.sel === id) { U.sel = ''; return; } U.sel = id; e.querySelector('.fi').innerHTML = inside(f); slide(e, true); e.firstChild.setAttribute('aria-expanded', true); setTimeout(function () { if (e.isConnected) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 360);
+      if (U.sel === id) { U.sel = ''; return; } U.sel = id; FC.timeline.seek(f.a); e.querySelector('.fi').innerHTML = inside(f); slide(e, true); e.firstChild.setAttribute('aria-expanded', true); setTimeout(function () { if (e.isConnected) e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 360);
     },
     fix: function (id, k) { const f = byId(id), w = f.ws[k], to = w.s, was = T.bare(w.t); w.t = T.wear(w.t, to); w.ok = 1; delete w.s; G.learn(was, to); P.save(); refresh(id); toast('Vou lembrar de “' + to + '”'); },
     okw: function (id, k) { const w = byId(id).ws[k]; w.ok = 1; delete w.s; P.save(); refresh(id); },
@@ -217,7 +234,8 @@
     const from = T.bare(D[0][0].t), to = T.bare(D[0][1].t); if (to.length > 1 && D[0][0].p < 0.9) toast('Trocar “' + from + '” por “' + to + '” sempre que eu ouvir mal?', 'Lembrar', function () { G.learn(from, to); });
   });
   document.addEventListener('change', function (e) {
-    const t = e.target; if (t.dataset.o) { C.tracks[t.dataset.o].on = +t.value; FC.saveConfig(); t.closest('.trk').classList.toggle('off', !+t.value); }
+    const t = e.target; if (t.dataset.w) { shot.tracks.find(function (x) { return x.id === t.dataset.w; }).clips.forEach(function (c) { if (c.guess) c.st = Math.min(+t.value, c.n - 1); }); FC.timeline.hush(); }
+    if (t.dataset.o) { C.tracks[t.dataset.o].on = +t.value; FC.saveConfig(); t.closest('.trk').classList.toggle('off', !+t.value); }
     if (t.id === 'tpl') { cur().tpl = t.value; FC.saveConfig(); tplView(); $('pvn').hidden = !far(cur()); }
   });
   document.addEventListener('submit', function (e) { e.preventDefault(); const v = $('gi').value.trim(); if (!v) return; if (G.add(v)) { cfg(true); $('gi').focus(); } else toast('Essa já está guardada'); });
