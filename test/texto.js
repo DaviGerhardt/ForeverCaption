@@ -1,5 +1,5 @@
 // node test/texto.js : regras do texto e do audio, sem tela, sem Whisper
-const T = require('../extension/js/text.js'), S = require('../extension/js/sound.js'), VAL = require('../extension/js/valorant.js');
+const T = require('../extension/js/text.js'), S = require('../extension/js/sound.js'), VAL = require('../extension/js/words.js');
 let bad = 0; const ok = (c, t, x) => { if (!c) bad++; console.log((c ? '  ok  ' : 'FALHA ') + t + (x !== undefined ? '  [' + (typeof x === 'string' ? x : JSON.stringify(x)) + ']' : '')); };
 const W = (s, a, d, p) => s.split(' ').map((t, i) => ({ t, a: a + i * (d || 0.3), b: a + i * (d || 0.3) + (d || 0.3) * 0.9, p: p == null ? 0.95 : p })), tx = (ws) => ws.map((w) => w.t).join(' ');
 const G = T.glossary({ words: ['revmpt', 'Gerhardt'], pack: VAL, learned: {} });
@@ -11,6 +11,12 @@ const normal = 'eu acho que ele foi para casa porque estava muito cansado de jog
 c = T.correct(W('revimpt chegou', 0, 0.3, 0.5), G); ok(c[0].s === 'revmpt', 'parecido com palavra da pessoa: sugere', c[0].s);
 ok(T.correct(W('gastou a útil', 0, 0.3, 0.6), T.glossary({ pack: VAL, learned: { 'útil': 'ult' } }))[2].t === 'ult', 'correcao aprendida entra sozinha quando ha duvida');
 ok(T.prompt(G).length < 460 && /Sage/.test(T.prompt(G)) && /revmpt/.test(T.prompt(T.glossary({ words: Array.from({ length: 200 }, (_, i) => 'palavra' + i).concat('revmpt'), pack: VAL }))), 'dica do Whisper curta e com as palavras da pessoa', T.prompt(G).length);
+ok(tx(T.correct(W('isso é muito crinje bro', 0), G)) === 'isso é muito cringe bro', 'ingles escrito de ouvido vira a palavra certa');
+c = T.correct(W('literally muito random', 0, 0.3, 0.4), G); ok(!T.doubt(c[0]) && !T.doubt(c[2]), 'ingles conhecido nao vira duvida');
+c = T.correct(W('aquele homem fez um molho', 0, 0.3, 0.8), G); ok(!c.some(T.doubt), 'palavra comum em portugues nao vira termo de jogo');
+const vs = (s) => tx(T.correct(W(s, 0), G)); ok(vs('foi um v três, depois 1 vs 5!') === 'foi 1v3, depois 1v5!' && vs('ganhei um V3 e depois um V5.') === 'ganhei 1v3 e depois 1v5.' && vs('ganhei o 1vs2') === 'ganhei o 1v2', '1v1 ate 1v5', vs('foi um v três, depois 1 vs 5!')); ok(vs('um contra três, placar 2x1, um vê o outro') === 'um contra três, placar 2x1, um vê o outro', 'o que nao e 1v3 fica como foi dito');
+ok(vs('six seven, omega lul, que rage bait') === '6-7, omegalul, que ragebait', 'memes: 6-7, omegalul, ragebait', vs('six seven, omega lul, que rage bait'));
+ok(T.show('6-7!', { cas: 0 }) === '6-7' && T.show('1v3', { cas: 2 }) === '1V3', 'memes na legenda');
 // muletas
 const cl = (s) => tx(T.clean(W(s, 0))); ok(cl('É... foi, hum, estratégia.') === 'foi, estratégia.' && cl('eu eu acho que que sim') === 'eu acho que sim', 'tira muletas e gagueira', cl('É... foi, hum, estratégia.'));
 ok(cl('é bom, calma, calma, não não não') === 'é bom, calma, calma, não não não', 'nao tira o que e enfase');

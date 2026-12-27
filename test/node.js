@@ -5,6 +5,6 @@ module.exports = function (home) {
   process.env.APPDATA = home; process.env.LOCALAPPDATA = home; const ev = {};
   global.window = { require, addEventListener: (n, f) => { (ev[n] = ev[n] || []).push(f); }, __adobe_cep__: { getSystemPath: (k) => 'file://' + (process.platform === 'win32' ? '/' : '') + (k === 'extension' ? EXT : home).replace(/\\/g, '/'), evalScript() {}, registerKeyEventsInterest() {} } };
   global.document = { addEventListener() {} }; global.location = { pathname: '/x' };
-  const L = (f) => require(path.join(EXT, 'js', f)); L('core.js'); window.FC_TEXT = L('text.js'); window.FC_SOUND = L('sound.js'); window.FC_VALORANT = L('valorant.js'); L('store.js'); L('engine.js'); L('updater.js');
+  const L = (f) => require(path.join(EXT, 'js', f)); L('core.js'); window.FC_TEXT = L('text.js'); window.FC_SOUND = L('sound.js'); window.FC_WORDS = L('words.js'); L('store.js'); L('engine.js'); L('updater.js');
   return Object.assign(window.FC, { HOME: home, fire: (n) => (ev[n] || []).forEach((f) => f()) });
 };

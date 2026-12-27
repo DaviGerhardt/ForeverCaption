@@ -54,11 +54,26 @@
   };
   T.wear = wear;
 
+  // "um v tres", "1 vs 3", "1vs3" -> 1v3. "um contra tres" e "2x1" ficam como foram ditos.
+  const NUM = { um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, one: 1, two: 2, three: 3, four: 4, five: 5, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
+  T.versus = function (ws) {
+    const out = [];
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i], v = ws[i + 1], z = ws[i + 2], one = /^([1-5])(?:v|vs)\.?([1-5])$/i.exec(bare(w.t));
+      if (one) { out.push(Object.assign({}, w, { t: wear(w.t, one[1] + 'v' + one[2]) })); continue; }
+      const half = v && /^vs?\.?([1-5])$/i.exec(bare(v.t)); // "um V3"
+      if (half && NUM[plain(w.t)] && !/[,;!?…]$/.test(w.t) && v.a - w.b < 0.8) { out.push({ t: NUM[plain(w.t)] + 'v' + half[1] + v.t.slice(bare(v.t).length), a: w.a, b: v.b, p: Math.max(0.8, w.p, v.p) }); i++; continue; }
+      if (z && NUM[plain(w.t)] && NUM[plain(z.t)] && /^(v|vs|ve|versus)$/.test(plain(v.t)) && !/[,;!?…]$/.test(w.t) && !/[,;!?…]$/.test(v.t) && z.a - w.b < 1.2) { out.push({ t: NUM[plain(w.t)] + 'v' + NUM[plain(z.t)] + z.t.slice(bare(z.t).length), a: w.a, b: z.b, p: Math.max(0.8, w.p, z.p) }); i += 2; continue; }
+      out.push(w);
+    }
+    return out;
+  };
+
   // Corrige o que e certeza e marca (w.s) o que e duvida. LOW = certeza baixa do Whisper.
   const LOW = 0.45, MID = 0.7;
   T.LOW = LOW;
   T.correct = function (ws, g) {
-    const out = [];
+    ws = T.versus(ws); const out = [];
     for (let i = 0; i < ws.length; i++) {
       const w = Object.assign({}, ws[i]), nx = ws[i + 1];
       delete w.s;
@@ -70,7 +85,7 @@
       if (g.learned[k]) { if (w.p < MID) { w.t = wear(w.t, g.learned[k]); w.p = Math.max(w.p, 0.8); } else if (w.p < 0.92) w.s = g.learned[k]; }
       else if (g.exact[k]) { const to = g.exact[k]; if (/[A-Z]/.test(to)) w.t = wear(w.t, to); w.p = Math.max(w.p, LOW + 0.01); }
       else if (g.sure[k]) { w.t = wear(w.t, g.sure[k]); w.p = Math.max(w.p, 0.8); }
-      else if (g.maybe[k] && w.p < 0.85) w.s = g.maybe[k];
+      else if (g.maybe[k] && w.p < 0.65) w.s = g.maybe[k];
       else if (w.p < 0.6 && k.length >= 3) { // parecido com um termo do glossario, so quando o Whisper ja estava em duvida
         const s = sound(w.t); let best = null, bd = 9;
         if (s.length >= 3) for (const [bs, t] of g.bySound) { const d = lev(s, bs) / Math.max(s.length, bs.length); if (d < bd) { bd = d; best = t; } }
@@ -95,7 +110,7 @@
   T.isStutter = function (ws, i) {
     const n = ws[i + 1]; if (!n || END.test(ws[i].t)) return false;
     const k = norm(ws[i].t);
-    return k === norm(n.t) && k.length <= 4 && n.a - ws[i].b < 0.4 && !/^(não|sim|vai|bora|muito|kk+|ha+|ah+)$/i.test(k);
+    return k === norm(n.t) && k.length <= 4 && n.a - ws[i].b < 0.4 && !/^(não|sim|vai|bora|muito|kk+|ha+|ah+|lol)$/i.test(k);
   };
   T.clean = (ws) => ws.filter((w, i) => !T.isFiller(ws, i) && !T.isStutter(ws, i));
 

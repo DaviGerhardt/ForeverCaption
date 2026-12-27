@@ -18,7 +18,7 @@
   FC.newFx = fx;
   FC.style = function (n, o) { return Object.assign({ n: n, tpl: '', font: 'Segoe UI Bold', size: 46, color: '#ffffff', stroke: 0, shadow: 60, y: 20, label: 'Iris', fx: [fx('pop', 1), fx('wave', 0), fx('trem', 0)] }, o); };
   const defaults = {
-    model: 'preciso', keep: 1, direct: 1, words: 3, cas: 0, punc: 0, mul: 0, cens: 0, val: 1, vert: 0,
+    model: 'preciso', keep: 1, direct: 1, words: 3, cas: 0, punc: 0, mul: 0, cens: 0, vert: 0,
     tracks: {},   // { A1: { n: nome, on: 1 } }
     styles: null, // { A1: estilo da pessoa, q...: estilo rapido }
   };
@@ -45,8 +45,7 @@
     add: function (w) { w = String(w).trim().slice(0, 40); if (!w || g.words.some(function (x) { return x.toLowerCase() === w.toLowerCase(); })) return false; g.words.push(w); made = null; save(FC.paths.glossary, g); return true; },
     remove: function (i) { const w = g.words.splice(i, 1)[0]; Object.keys(g.learned).forEach(function (k) { if (g.learned[k] === w) delete g.learned[k]; }); made = null; save(FC.paths.glossary, g); return w; },
     learn: function (from, to) { const k = window.FC_TEXT.norm(from); if (k) g.learned[k] = to; made = null; FC.gloss.add(to); save(FC.paths.glossary, g); },
-    get: function () { return made || (made = window.FC_TEXT.glossary({ words: g.words, learned: g.learned, pack: c.val ? window.FC_VALORANT : null })); },
-    changed: function () { made = null; },
+    get: function () { return made || (made = window.FC_TEXT.glossary({ words: g.words, learned: g.learned, pack: window.FC_WORDS })); },
   };
 
   // ---------- falas do projeto ----------

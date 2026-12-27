@@ -1,7 +1,7 @@
 // node test/acerto.js <a1.wav> <a2.wav> ... : transcreve de verdade e mostra o resultado. FC_MODELOS=<pasta dos modelos> FC_MOTOR=<motor>
 // REF=<json [[faixa, inicio, fim, texto]]> compara com o que foi dito. MODELO=preciso|leve
 const fs = require('fs'), path = require('path'), FC = require('./node.js')(), E = FC.engine, S = window.FC_SOUND, T = window.FC_TEXT;
-FC.config.model = process.env.MODELO || 'preciso'; FC.paths.models = process.env.FC_MODELOS; if (process.env.SEM_PACOTE) FC.config.val = 0;
+FC.config.model = process.env.MODELO || 'preciso'; FC.paths.models = process.env.FC_MODELOS; if (process.env.SEM_PACOTE) window.FC_WORDS = null;
 (async () => {
   const tracks = process.argv.slice(2).map((f, i) => ({ id: 'A' + (i + 1), pcm: S.readWav(fs.readFileSync(f)), t0: 0 })), end = Math.max(...tracks.map((t) => t.pcm.length / 16000));
   let t = Date.now(); const m = await E.warm(); console.log('pronto em ' + ((Date.now() - t) / 1000).toFixed(1) + ' s (' + m.gpu + ')'); let first = 0; t = Date.now();

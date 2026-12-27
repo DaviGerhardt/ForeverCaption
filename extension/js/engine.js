@@ -162,7 +162,7 @@
     for (let n = 1; n <= 6; n++) for (let i = 0; i + n * 5 <= ws.length; i++) {
       const key = function (k) { return ws.slice(k, k + n).map(function (w) { return T.norm(w.t); }).join(' '); }, a = key(i); let r = 1;
       while (key(i + r * n) === a && i + (r + 1) * n <= ws.length) r++;
-      if (r >= 5 && !(n === 1 && a.length <= 3)) ws.splice(i + n * 2, n * (r - 2));
+      if (r >= 5 && !(n === 1 && (a.length <= 3 || /^(k+|(ha)+|(ka)+|não|vai|go)$/.test(a)))) ws.splice(i + n * 2, n * (r - 2));
     }
     return ws;
   }
