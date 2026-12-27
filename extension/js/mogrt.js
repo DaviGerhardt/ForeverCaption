@@ -34,7 +34,7 @@
     const field = (t, i) => { const v = t - b.readInt32LE(t); if (v < 0 || v + 4 > b.length || 4 + i * 2 + 2 > b.readUInt16LE(v)) return 0; const o = b.readUInt16LE(v + 4 + i * 2); return o ? t + o : 0; }, go = (p) => p + u(p);
     const r = go(12), d = field(r, 0), v = d && field(go(d), 0); if (!v) throw new Error('texto do template em formato desconhecido');
     const list = go(v), n = u(list), out = []; if (n > 200) throw new Error('texto do template em formato desconhecido');
-    for (let i = 0; i < n; i++) { const p = field(go(list + 4 + i * 4), 0); if (p) { const s = go(p), z = u(s); if (s + 4 + z > b.length) throw new Error('texto do template em formato desconhecido'); out.push({ p, t: b.toString('utf8', s + 4, s + 4 + z) }); } }
+    for (let i = 0; i < n; i++) { const p = field(go(list + 4 + i * 4), 0); if (p) { const s = go(p), z = u(s); if (s + 4 + z > b.length) throw new Error('texto do template em formato desconhecido'); out.push({ r: go(list + 4 + i * 4), p, t: b.toString('utf8', s + 4, s + 4 + z) }); } }
     return out;
   }
   M.read = (b) => open(b).map((x) => x.t).join('\n');
@@ -44,19 +44,53 @@
     out.writeUInt32LE(b.readUInt32LE(0) + out.length - b.length, 0); return out;
   };
 
+  // Cor do texto (#rrggbb). So a cor do preenchimento muda. Como no texto, tudo que e novo vai para o fim do bloco.
+  M.tint = function (b, hex) {
+    const L = open(b); if (!L.length) return b; let out = Buffer.from(b); const rgb = [1, 3, 5].map((i) => parseInt(hex.substr(i, 2), 16)), add = (x) => { const at = out.length; out = Buffer.concat([out, x]); return at; };
+    while (out.length % 4) out = Buffer.concat([out, Buffer.alloc(1)]);
+    L.forEach((x) => {
+      const run = x.r, v0 = run - out.readInt32LE(run), o = out.readUInt16LE(v0) >= 8 ? out.readUInt16LE(v0 + 6) : 0; if (!o) return; // campo 1 = estilo
+      const t = run + o + out.readUInt32LE(run + o), v = t - out.readInt32LE(t), n = out.readUInt16LE(v), cv = Buffer.alloc(12), c = Buffer.alloc(8); if (v < 0 || v + n > out.length) return;
+      const nv = Buffer.alloc((Math.max(n, 10) + 3) & ~3); out.copy(nv, 0, v, v + n); nv.writeUInt16LE(Math.max(n, 10), 0);
+      const vt = add(nv), slot = add(Buffer.alloc(4)); if (slot - t > 65535) return; // campo 2 do estilo = cor
+      [10, 8, 4, 5, 6].forEach((k, i) => cv.writeUInt16LE(k, i * 2)); add(cv); c.writeInt32LE(12, 0); rgb.forEach((k, i) => { c[4 + i] = k; }); const col = add(c);
+      out.writeUInt16LE(slot - t, vt + 8); out.writeUInt32LE(col - slot, slot); out.writeInt32LE(t - vt, t);
+    });
+    out.writeUInt32LE(b.readUInt32LE(0) + out.length - b.length, 0); return out;
+  };
+  M.color = function (b) { // -> #rrggbb do primeiro texto. Sem cor escrita = branco
+    const x = open(b)[0]; if (!x) return ''; const f = (t, i) => { const v = t - b.readInt32LE(t), o = 4 + i * 2 + 2 > b.readUInt16LE(v) ? 0 : b.readUInt16LE(v + 4 + i * 2); return o ? t + o : 0; }, s = f(x.r, 1), st = s && s + b.readUInt32LE(s), c = st && f(st, 2), t = c && c + b.readUInt32LE(c);
+    return '#' + [0, 1, 2].map((i) => { const p = t && f(t, i); return (p ? b[p] : 255).toString(16).padStart(2, '0'); }).join('');
+  };
+  // Sobe a legenda `up` da altura da tela, para nao cobrir quem fala ao mesmo tempo. Mexe so na posicao geral do grafico.
+  M.lift = function (xml, up) {
+    const g = /<Param Index="0" ObjectRef="(\d+)"\/>(?:(?!<\/VideoFilterComponent>)[\s\S])*<MatchName>AE\.ADBE Graphic Group<\/MatchName>/.exec(xml); if (!g || !up) return xml;
+    const at = xml.lastIndexOf('<VideoFilterComponent ', g.index + g[0].length), id = /<Param Index="0" ObjectRef="(\d+)"\/>/.exec(xml.slice(at)); if (!id) return xml;
+    return xml.replace(new RegExp('<PointComponentParam ObjectID="' + id[1] + '"[\\s\\S]*?</PointComponentParam>'), (p) => p.replace(/(-?\d+,-?[\d.]+:)(-?[\d.]+)(?=,)/g, (q, a, y) => a + (+y - up)));
+  };
+
+  // altura de uma linha de texto, em parte da tela (0.1 = 10%): tamanho da fonte x escala do grafico
+  const lineOf = function (v) {
+    let size = 100, scale = 100; try { const b = v.blob, r = 12 + b.readUInt32LE(12), f = (t, i) => { const q = t - b.readInt32LE(t), o = 4 + i * 2 + 2 > b.readUInt16LE(q) ? 0 : b.readUInt16LE(q + 4 + i * 2); return o ? t + o : 0; }, d = f(r, 0), p = d && f(d + b.readUInt32LE(d), 12), z = p ? b.readFloatLE(p) : 100; if (z >= 10 && z <= 600) size = z; } catch (e) {}
+    const end = v.xml.indexOf('<MatchName>AE.ADBE Graphic Group</MatchName>'), id = end > 0 && /<Param Index="1" ObjectRef="(\d+)"\/>/.exec(v.xml.slice(v.xml.lastIndexOf('<VideoFilterComponent ', end), end)), k = id && new RegExp('<VideoComponentParam ObjectID="' + id[1] + '"[\\s\\S]*?<StartKeyframe>-?\\d+,([\\d.]+),').exec(v.xml); if (k && +k[1] > 5 && +k[1] < 1000) scale = +k[1];
+    const h = /<VideoTrackGroup [\s\S]*?<FrameRect>0,0,\d+,(\d+)</.exec(v.xml); return Math.min(0.3, Math.max(0.05, size * scale / 100 * 1.25 / (h ? +h[1] : 1080)));
+  };
+
   const RE = /(<ArbVideoComponentParam [^>]*>(?:(?!<\/ArbVideoComponentParam>)[\s\S])*?<Name>Source Text<\/Name>(?:(?!<\/ArbVideoComponentParam>)[\s\S])*?<StartKeyframeValue Encoding="base64")( BinaryHash="[^"]*")?>([^<]*)</;
   const guid = () => { const h = crypto.randomBytes(16).toString('hex'); return [h.slice(0, 8), h.slice(8, 12), '4' + h.slice(13, 16), 'a' + h.slice(17, 20), h.slice(20)].join('-'); };
   const parts = function (file) { // abre uma vez e guarda
-    const st = fs.statSync(file), key = file + st.mtimeMs + st.size; if (parts.key === key) return parts.v;
+    const st = fs.statSync(file), key = file + st.mtimeMs + st.size, had = parts.m[file]; if (had && had.key === key) return had.v;
     const Z = M.unzip(fs.readFileSync(file)), g = Z.find((x) => /\.prgraphic$/i.test(x.name)), def = Z.find((x) => x.name === 'definition.json'); let v = { ae: true };
     if (g) { const Y = M.unzip(g.data), p = Y.find((x) => /\.prproj$/i.test(x.name)); if (!p) throw new Error('o template está com defeito'); const gz = p.data[0] === 31 && p.data[1] === 139, xml = (gz ? zlib.gunzipSync(p.data) : p.data).toString('utf8'), m = RE.exec(xml); if (!m) throw new Error('o template não tem um texto para trocar'); const e = /<VideoClipTrackItem [\s\S]*?<End>(\d+)<\/End>/.exec(xml); v = { Z, g, Y, p, gz, xml, def: def && def.data.toString('utf8'), blob: Buffer.from(m[3].replace(/\s/g, ''), 'base64'), dur: e ? +e[1] / TICKS : 0 }; v.text = M.read(v.blob); }
-    parts.key = key; return (parts.v = v);
-  };
+    parts.m[file] = { key, v }; return v;
+  }; parts.m = {};
   // -> { ae: true } (feito no After Effects: o texto muda pelo proprio Premiere) ou { text, dur }
-  M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur }; };
+  M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur, line: lineOf(v), color: M.color(v.blob) }; };
 
   // tamanho que o Premiere guarda junto do texto: e o que ele devolve ao ler o clipe, serve para conferir
-  M.size = function (file, text) { return M.swap(parts(file).blob, text).readUInt32LE(0); };
+  // look = { color: '#rrggbb' ou '' (a do template), up: quanto sobe }
+  const block = (v, text, look) => { const b = M.swap(v.blob, text); return look && look.color ? M.tint(b, look.color) : b; };
+  M.size = function (file, text, look) { return block(parts(file), text, look).readUInt32LE(0); };
   // how: 0 = marca nova no bloco do texto. O fim da marca e o tamanho do bloco e o Premiere confere: errado, recusa a copia.
   // 1 = sem marca: o Premiere aceita, mas joga fora texto e fonte. So os testes usam.
   // light = sem o video de previa, que so pesa na importacao
@@ -69,9 +103,10 @@
     return xml.split('<End>' + old[1] + '</End>').join('<End>' + ticks + '</End>').split('<OriginalDuration>' + old[1] + '<').join('<OriginalDuration>' + ticks + '<').replace(/<InPoint>(\d+)<\/InPoint>(\s*)<OutPoint>(\d+)<\/OutPoint>/g, (x, a, sp, b) => (b - a === +old[1] ? '<InPoint>' + a + '</InPoint>' + sp + '<OutPoint>' + (+a + ticks) + '</OutPoint>' : x));
   };
   const gcd = (a, b) => (b ? gcd(b, a % b) : a);
-  M.make = function (file, text, name, out, how, light, ticks) {
-    const v = parts(file), b = M.swap(v.blob, text), len = (b.length + 12).toString(16).padStart(8, '0'), h = crypto.createHash('md5').update(b).digest('hex').slice(0, 24) + len, id = [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
+  M.make = function (file, text, name, out, how, light, ticks, look) {
+    const v = parts(file), b = block(v, text, look), len = (b.length + 12).toString(16).padStart(8, '0'), h = crypto.createHash('md5').update(b).digest('hex').slice(0, 24) + len, id = [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
     let xml = v.xml.replace(RE, (m, a, old, val) => a + (how === 1 ? '' : ' BinaryHash="' + id + '"') + '>' + b.toString('base64') + (/\s*$/.exec(val)[0] || '') + '<');
+    if (look && look.up) xml = M.lift(xml, look.up);
     if (ticks) xml = born(xml, name, ticks);
     // cada legenda e um item proprio no projeto: identidades novas, senao o Premiere pode reaproveitar a primeira
     // o definition.json aponta para a sequencia pelo mesmo codigo: se os dois nao baterem, o Premiere responde que pos o clipe e nao poe nada

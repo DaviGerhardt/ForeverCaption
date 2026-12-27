@@ -9,8 +9,8 @@
 
   const HUB = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/';
   const MODELS = {
-    preciso: { file: 'ggml-large-v3-turbo-q5_0.bin', mb: 547, sha1: 'e050f7970618a659205450ad97eb95a18d69c9ee' },
-    leve: { file: 'ggml-small-q5_1.bin', mb: 181, sha1: '6fe57ddcfdd1c6b07cdcc73aaf620810ce5fc771' },
+    preciso: { file: 'ggml-large-v3-turbo-q5_0.bin', mb: 547, sha1: 'e050f7970618a659205450ad97eb95a18d69c9ee', heads: 'large.v3.turbo' },
+    leve: { file: 'ggml-small-q5_1.bin', mb: 181, sha1: '6fe57ddcfdd1c6b07cdcc73aaf620810ce5fc771', heads: 'small' },
   };
   Object.keys(MODELS).forEach(function (k) { MODELS[k].url = HUB + MODELS[k].file; });
   const model = function () { return MODELS[FC.config.model] || MODELS.preciso; };
@@ -86,7 +86,7 @@
       if (old) await Promise.race([old, FC.sleep(4000)]); // o anterior ainda segura a memoria da placa
       me.port = await freePort(); if (sv !== me) throw new Error('cancelado');
       const cores = FC.node.os.cpus().length, th = Math.max(2, Math.min(8, Math.floor(cores / 2)));
-      const a = ['-m', fileOf(m), '--host', '127.0.0.1', '--port', String(me.port), '--request-path', '/' + key, '-t', String(th), '-l', 'pt'];
+      const a = ['-m', fileOf(m), '--host', '127.0.0.1', '--port', String(me.port), '--request-path', '/' + key, '-t', String(th), '-l', 'pt', '-nfa', '-dtw', m.heads]; // dtw = a hora de cada palavra sai de onde o Whisper prestou atencao no som
       if (cpuOnly) a.push('-ng');
       const p = me.p = cp.spawn(bin, a, { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'], cwd: path.dirname(bin) }); let tail = '';
       p.stdin.on('error', function () {});
@@ -155,11 +155,11 @@
         const t = w.word; if (/^\s*$/.test(t) || /^\s*\[|^\s*♪/.test(t)) return;
         const l = out[out.length - 1];
         if (l && !first && !/^\s/.test(t)) { l.t += t; if (w.end > l.b - t0) l.b = t0 + w.end; if (/[\wÀ-ú]/.test(t)) { l._p += w.probability; l._n++; } }
-        else out.push({ t: t.trim(), a: t0 + w.start, b: t0 + w.end, _p: w.probability, _n: 1 });
+        else out.push({ t: t.trim(), a: t0 + w.start, b: t0 + w.end, d: w.t_dtw > -1 ? t0 + w.t_dtw / 100 : undefined, _p: w.probability, _n: 1 });
         first = false;
       });
     });
-    return out.filter(function (w) { return /[\wÀ-ú]/.test(w.t); }).map(function (w) { return { t: w.t, a: w.a, b: Math.max(w.b, w.a + 0.04), p: +(w._p / w._n).toFixed(3) }; });
+    return out.filter(function (w) { return /[\wÀ-ú]/.test(w.t); }).map(function (w) { return { t: w.t, a: w.a, b: Math.max(w.b, w.a + 0.04), d: w.d, p: +(w._p / w._n).toFixed(3) }; });
   }
   // o mesmo trecho repetido varias vezes seguidas e defeito do Whisper, nao fala
   function unloop(ws) {

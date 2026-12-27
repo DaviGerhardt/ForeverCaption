@@ -215,8 +215,9 @@
     out.forEach((c) => { const p = last[c.w]; if (p) { if (c.a < p.b || c.a - p.b < 0.3) p.b = c.a; else p.b = Math.min(p.b + 0.18, c.a - 0.05); } last[c.w] = c; });
     Object.keys(last).forEach((k) => { last[k].b += 0.18; });
     const live = out.filter((c) => c.b - c.a > 0.03);
-    const end = []; // cada camada guarda ate quando esta ocupada
-    live.forEach((c) => { let l = 0; while (end[l] > c.a + 0.005) l++; c.l = l; end[l] = c.b; });
+    // Duas pessoas ao mesmo tempo: cada uma fica na sua linha ate parar de falar, em vez de a legenda pular de altura no meio da frase.
+    const run = {}, runs = [], end = []; live.forEach((c) => { let r = run[c.w]; if (!r || c.a - r.b > 0.6) { r = run[c.w] = { a: c.a, b: c.b, L: [] }; runs.push(r); } r.b = Math.max(r.b, c.b); r.L.push(c); });
+    runs.forEach((r) => { let l = 0; while (end[l] > r.a + 0.005) l++; end[l] = r.b; r.L.forEach((c) => { c.l = l; }); });
     return live;
   };
 

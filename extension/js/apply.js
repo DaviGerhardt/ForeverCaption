@@ -11,7 +11,7 @@
   function verdict(seen, size) { return seen && seen.charCodeAt(0) === (size & 0xffff) ? 'sim' : 'nao'; }
 
   let way = 0; // jeito que este Premiere aceitou
-  // list = [{ a, b, t, l, tpl, label }]; -> { count, from, to }
+  // list = [{ a, b, t, l, tpl, label, color }]; -> { count, from, to }
   async function put(list, onProgress, halt) {
     clean(); FC.mkdirp(dir); if (!list.length) return { count: 0 };
     const info = {}; list.forEach(function (c) { if (info[c.tpl]) return; if (!fs.existsSync(c.tpl)) throw new Error('não achei o template “' + path.basename(c.tpl) + '”'); try { info[c.tpl] = M.info(c.tpl); } catch (e) { throw new Error(path.basename(c.tpl, '.mogrt') + ': ' + e.message); } });
@@ -19,14 +19,14 @@
     const where = (await call('fc_capTracks', [from - 0.05, to + room, layers])).split('\t'), base = Number(where[0]), tb = Number(where[1]); let n = 0;
     const frame = function (s) { return Math.round(s * 254016000000 / tb); }, ticks = function (c) { return Math.max(1, frame(c.b) - frame(c.a)) * tb; };
     const T = { t0: Date.now(), copy: 0, host: 0, in: 0, look: 0, imp: 0, rest: 0, calls: 0, max: 0 }, sum = function (v) { T.imp += +v[4]; T.rest += +v[5]; T.max = Math.max(T.max, +v[4]); }, nameOf = function (c) { return c.t.replace(/\s+/g, ' ').slice(0, 60); }, lab = function (c) { return LABELS[c.label] === undefined ? 1 : LABELS[c.label]; };
-    const copy = function (c, i, w) { const t = Date.now(), f = copyIt(c, i, w); T.copy += Date.now() - t; return f; }, copyIt = function (c, i, w) { return info[c.tpl].ae ? c.tpl : M.make(c.tpl, c.t, 'FC · ' + nameOf(c), path.join(dir, 'fc-' + Date.now().toString(36) + i + 'v' + w + '.mogrt'), 0, w === 0, w === 0 ? ticks(c) : 0); };
+    const copy = function (c, i, w) { const t = Date.now(), f = copyIt(c, i, w); T.copy += Date.now() - t; return f; }, copyIt = function (c, i, w) { return info[c.tpl].ae ? c.tpl : M.make(c.tpl, c.t, 'FC · ' + nameOf(c), path.join(dir, 'fc-' + Date.now().toString(36) + i + 'v' + w + '.mogrt'), 0, w === 0, w === 0 ? ticks(c) : 0, look(c)); }, look = function (c) { return { color: c.color || '', up: c.l * info[c.tpl].line }; }, size = function (c) { return M.size(c.tpl, c.t, look(c)); };
     // com cuidado: confere o texto que entrou e, se o Premiere nao aceitar, tenta outro jeito. ways: 0 = sem a previa, 1 = copia completa
     async function careful(c) {
       const I = info[c.tpl], tries = I.ae ? [0] : [way, 1 - way]; let err = '';
       for (const w of tries) {
         const file = copy(c, n, w), once = function () { T.calls++; return FC.host('fc_capPut', [file, c.a, c.b, base + c.l, nameOf(c), lab(c), I.ae ? c.t : '', room]); };
         let r = await once(); for (let k = 0; k < 2 && !r.ok && /ao cortar/.test(r.error); k++) { FC.log('legenda', String(n + 1), r.error); r = await once(); } // tenta outro jeito de cortar
-        const v = r.ok ? r.value.split('\t') : null, seen = v ? decodeURIComponent(v[0]) : '', is = v ? (I.ae ? 'sim' : verdict(seen, M.size(c.tpl, c.t))) : ''; if (v) sum(v);
+        const v = r.ok ? r.value.split('\t') : null, seen = v ? decodeURIComponent(v[0]) : '', is = v ? (I.ae ? 'sim' : verdict(seen, size(c))) : ''; if (v) sum(v);
         FC.log('legenda', String(n + 1), 'jeito ' + w, r.ok ? 'texto ' + is + ', ' + v.slice(1, 4).map(function (x) { return (+x).toFixed(2); }).join(' / ') + ', importar ' + v[4] + ' ms, resto ' + v[5] + ' ms, ' + decodeURIComponent(v[6] || '') + ', lido ' + seen.length + ': ' + JSON.stringify(seen.slice(0, 160)) : r.error);
         if (v && is !== 'nao') { if (!I.ae) way = w; I.ok = (I.ok || 0) + 1; return; }
         if (v) await call('fc_capUndo', [base + c.l, c.a]); err = v ? 'o Premiere não trocou o texto do template' : r.error; if (/não está mais livre/.test(err)) break;
@@ -39,7 +39,7 @@
       const B = []; for (let i = n; i < list.length && B.length < 40 && (info[list[i].tpl].ok || 0) >= 2; i++) B.push(list[i]);
       const rows = B.map(function (c, i) { return [copy(c, n + i, way), c.a, c.b, base + c.l, nameOf(c), lab(c), info[c.tpl].ae ? c.t : ''].map(function (x) { return encodeURIComponent(String(x)); }).join('\t'); }).join('\n');
       const th = Date.now(), r = await FC.host('fc_capMany', [rows, room, 4000]); T.calls++; T.host += Date.now() - th; if (!r.ok) { const e = new Error(r.error); e.count = n; throw e; }
-      let bad = false, lost = []; const n0 = n, R = r.value.split('\n'), lap = R.shift().split(' '); T.in += +lap[0]; T.look += +lap[1]; R.forEach(function (l) { const v = l.split('\t'); const c = list[n]; if (bad) return; if (v[0] === '1' && (info[c.tpl].ae || verdict(decodeURIComponent(v[1]), M.size(c.tpl, c.t)) === 'sim')) { sum(v.slice(1)); step(); } else { bad = true; FC.log('legenda', String(n + 1), 'lote', v[0] === '1' ? 'texto nao entrou' : decodeURIComponent(v[1])); if (v[0] === '1') lost = B.slice(n - n0, R.length); } });
+      let bad = false, lost = []; const n0 = n, R = r.value.split('\n'), lap = R.shift().split(' '); T.in += +lap[0]; T.look += +lap[1]; R.forEach(function (l) { const v = l.split('\t'); const c = list[n]; if (bad) return; if (v[0] === '1' && (info[c.tpl].ae || verdict(decodeURIComponent(v[1]), size(c)) === 'sim')) { sum(v.slice(1)); step(); } else { bad = true; FC.log('legenda', String(n + 1), 'lote', v[0] === '1' ? 'texto nao entrou' : decodeURIComponent(v[1])); if (v[0] === '1') lost = B.slice(n - n0, R.length); } });
       for (const c of lost) await call('fc_capUndo', [base + c.l, c.a]);
       if (bad) { await careful(list[n]); step(); }
     }
