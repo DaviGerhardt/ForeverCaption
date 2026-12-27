@@ -1,5 +1,6 @@
 // node test/motor.js : liga, transcreve, cancela e desliga o motor de verdade (FC_MOTOR=...) e testa o download
 // com um site de mentira. FC_MODELO = modelo pequeno qualquer; sem ele usa o de teste do whisper.cpp.
+process.env.FC_HEADS = process.env.FC_HEADS || 'tiny'; // o modelo de teste nao e o de verdade
 if (process.env.FC_MOTOR) process.env.FC_MOTOR = require('path').resolve(process.env.FC_MOTOR);
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), FC = require('./node.js')(), E = FC.engine;
 let bad = 0; const ok = (c, t, x) => { if (!c) bad++; console.log((c ? '  ok  ' : 'FALHA ') + t + (x !== undefined ? '  [' + x + ']' : '')); }, err = async (p) => { try { await p; return ''; } catch (e) { return e.message; } };

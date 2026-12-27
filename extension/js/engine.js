@@ -86,7 +86,7 @@
       if (old) await Promise.race([old, FC.sleep(4000)]); // o anterior ainda segura a memoria da placa
       me.port = await freePort(); if (sv !== me) throw new Error('cancelado');
       const cores = FC.node.os.cpus().length, th = Math.max(2, Math.min(8, Math.floor(cores / 2)));
-      const a = ['-m', fileOf(m), '--host', '127.0.0.1', '--port', String(me.port), '--request-path', '/' + key, '-t', String(th), '-l', 'pt', '-nfa', '-dtw', m.heads]; // dtw = a hora de cada palavra sai de onde o Whisper prestou atencao no som
+      const a = ['-m', fileOf(m), '--host', '127.0.0.1', '--port', String(me.port), '--request-path', '/' + key, '-t', String(th), '-l', 'pt', '-nfa', '-dtw', proc.env.FC_HEADS || m.heads]; // dtw = a hora de cada palavra sai de onde o Whisper prestou atencao no som
       if (cpuOnly) a.push('-ng');
       const p = me.p = cp.spawn(bin, a, { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'], cwd: path.dirname(bin) }); let tail = '';
       p.stdin.on('error', function () {});
@@ -94,8 +94,8 @@
       p.on('error', function (e) { me.err = e.message; me.dead = true; }); p.on('exit', function (c) { me.dead = true; me.err = me.err || 'fechou (' + c + ')'; if (sv === me) { sv = null; if (me.ok) FC.log('motor fechou', String(c), tail.slice(-400)); emit(); } });
       const t0 = Date.now();
       for (;;) {
+        if (me.dead && !me.off) { FC.log('motor nao abriu', me.err, tail.slice(-800)); throw new Error('o motor não abriu'); }
         if (sv !== me) { p.kill(); throw new Error('cancelado'); } // trocaram de modelo no meio: nao e defeito da placa
-        if (me.dead) { FC.log('motor nao abriu', me.err, tail.slice(-800)); throw new Error('o motor não abriu'); }
         if (Date.now() - t0 > 90000) { p.kill(); throw new Error('o motor demorou demais para abrir'); }
         const r = await get(me, '/health').catch(function () { return 0; }); if (r === 200) break;
         await FC.sleep(60);
@@ -108,7 +108,7 @@
     emit(); return me.ready;
   }
   function touch() { clearTimeout(idle); idle = setTimeout(function () { if (!busy) stop(); }, IDLE); }
-  function stop() { clearTimeout(idle); const m = sv; sv = null; if (m && m.p && !m.dead) { const q = old = new Promise(function (ok) { m.p.once('exit', ok); }); q.then(function () { if (old === q) old = null; }); try { m.p.stdin.end(); m.p.kill(); } catch (e) {} } emit(); }
+  function stop() { clearTimeout(idle); const m = sv; sv = null; if (m) m.off = true; if (m && m.p && !m.dead) { const q = old = new Promise(function (ok) { m.p.once('exit', ok); }); q.then(function () { if (old === q) old = null; }); try { m.p.stdin.end(); m.p.kill(); } catch (e) {} } emit(); }
   // deixa pronto. Se a placa de video nao aguentar, tenta de novo so com o processador.
   async function warm() {
     touch(); if (cpuOnly && !busy && fails < 3 && Date.now() - failAt > 45000 && !(sv && !sv.ok)) { cpuOnly = false; if (sv) stop(); } // a falha pode ter sido passageira: tenta a placa de novo
