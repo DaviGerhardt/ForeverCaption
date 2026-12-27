@@ -11,7 +11,7 @@
   function verdict(seen, size) { return seen && seen.charCodeAt(0) === (size & 0xffff) ? 'sim' : 'nao'; }
 
   let way = 0; // jeito que este Premiere aceitou
-  // list = [{ a, b, t, l, tpl, label, color }]; -> { count, from, to }
+  // list = [{ a, b, t, l, up, tpl, label, color }]   l = faixa, up = quantas linhas acima na tela; -> { count, from, to }
   async function put(list, onProgress, halt) {
     clean(); FC.mkdirp(dir); if (!list.length) return { count: 0 };
     const info = {}; list.forEach(function (c) { if (info[c.tpl]) return; if (!fs.existsSync(c.tpl)) throw new Error('não achei o template “' + path.basename(c.tpl) + '”'); try { info[c.tpl] = M.info(c.tpl); } catch (e) { throw new Error(path.basename(c.tpl, '.mogrt') + ': ' + e.message); } });
@@ -19,7 +19,7 @@
     const where = (await call('fc_capTracks', [from - 0.05, to + room, layers])).split('\t'), base = Number(where[0]), tb = Number(where[1]); let n = 0;
     const frame = function (s) { return Math.round(s * 254016000000 / tb); }, ticks = function (c) { return Math.max(1, frame(c.b) - frame(c.a)) * tb; };
     const T = { t0: Date.now(), copy: 0, host: 0, in: 0, look: 0, imp: 0, rest: 0, calls: 0, max: 0 }, sum = function (v) { T.imp += +v[4]; T.rest += +v[5]; T.max = Math.max(T.max, +v[4]); }, nameOf = function (c) { return c.t.replace(/\s+/g, ' ').slice(0, 60); }, lab = function (c) { return LABELS[c.label] === undefined ? 1 : LABELS[c.label]; };
-    const copy = function (c, i, w) { const t = Date.now(), f = copyIt(c, i, w); T.copy += Date.now() - t; return f; }, copyIt = function (c, i, w) { return info[c.tpl].ae ? c.tpl : M.make(c.tpl, c.t, 'FC · ' + nameOf(c), path.join(dir, 'fc-' + Date.now().toString(36) + i + 'v' + w + '.mogrt'), 0, w === 0, w === 0 ? ticks(c) : 0, look(c)); }, look = function (c) { return { color: c.color || '', up: c.l * info[c.tpl].line }; }, size = function (c) { return M.size(c.tpl, c.t, look(c)); };
+    const copy = function (c, i, w) { const t = Date.now(), f = copyIt(c, i, w); T.copy += Date.now() - t; return f; }, copyIt = function (c, i, w) { return info[c.tpl].ae ? c.tpl : M.make(c.tpl, c.t, 'FC · ' + nameOf(c), path.join(dir, 'fc-' + Date.now().toString(36) + i + 'v' + w + '.mogrt'), 0, w === 0, w === 0 ? ticks(c) : 0, look(c)); }, look = function (c) { return { color: c.color || '', up: (c.up === undefined ? c.l : c.up) * info[c.tpl].line }; }, size = function (c) { return M.size(c.tpl, c.t, look(c)); };
     // com cuidado: confere o texto que entrou e, se o Premiere nao aceitar, tenta outro jeito. ways: 0 = sem a previa, 1 = copia completa
     async function careful(c) {
       const I = info[c.tpl], tries = I.ae ? [0] : [way, 1 - way]; let err = '';

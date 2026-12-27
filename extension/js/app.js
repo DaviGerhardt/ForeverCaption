@@ -237,7 +237,8 @@
     const miss = {}; P.falas.forEach(function (f) { who(f.w); if (!ok[tplOf(f)]) miss[f.w] = 1; });
     if (Object.keys(miss).length) { choose(L, Object.keys(miss)); return; }
     const by = {}; P.falas.forEach(function (f) { by[f.id] = f; });
-    const list = T.captions(P.falas, opts()).map(function (c) { const f = by[c.f], q = f.q && C.styles[f.q]; return { a: c.a, b: c.b, t: c.t, l: c.l, tpl: tplOf(f), label: (q || C.styles[f.w]).label, color: colorOf(f) }; }); if (!list.length) { toast('Não tem texto para aplicar'); return; }
+    const list = T.captions(P.falas, opts()).map(function (c) { const f = by[c.f], q = f.q && C.styles[f.q]; return { a: c.a, b: c.b, t: c.t, l: c.l, up: c.l, w: f.w, tpl: tplOf(f), label: (q || C.styles[f.w]).label, color: colorOf(f) }; }); if (!list.length) { toast('Não tem texto para aplicar'); return; }
+    const W = []; list.forEach(function (c) { if (W.indexOf(c.w) < 0) W.push(c.w); }); if (W.length < 6) list.forEach(function (c) { c.l = W.indexOf(c.w); }); // uma faixa para cada pessoa: da para selecionar e pintar todas dela de uma vez
     const from = list[0].a, to = list.reduce(function (m, c) { return Math.max(m, c.b); }, 0);
     try { const n = await FC.timeline.old(from, to); if (n) ask('Trocar as legendas desse trecho?', (n === 1 ? 'Já tem 1 legenda' : 'Já tem ' + n + ' legendas') + ' do ForeverCaption aqui. Só elas saem; o resto da timeline não muda.', 'Trocar', function () { place(list, from, to, true); }); else place(list, from, to, false); }
     catch (e) { notice('Não deu para aplicar', big(why(e)) + '.'); }
