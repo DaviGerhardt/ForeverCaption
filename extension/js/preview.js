@@ -6,9 +6,9 @@
   const RING = []; for (let i = 0; i < 16; i++) RING.push([Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
   function put(el, text, s, W, fit) { // W = largura do quadro em pixels, fit = espaco para a palavra mais comprida
     const k = text + '|' + s.font; if (el._k !== k) { el._k = k; el.innerHTML = text.split(' ').map(function (w) { return '<b>' + Array.from(w).map(function (c) { return '<i>' + esc(c) + '</i>'; }).join('') + '</b>'; }).join(' '); el._i = Array.from(el.querySelectorAll('i')); el.style.fontFamily = FC.library.face(s.font); }
-    const long = Math.max.apply(null, text.split(' ').map(function (w) { return w.length; })), st = [s.size, s.color, s.stroke, s.shadow, W, long, fit].join(); if (el._s === st) return; el._s = st;
+    const long = Math.max.apply(null, text.split(' ').map(function (w) { return w.length; })), st = [s.size, s.color, s.stroke, s.strokeC, s.shadow, W, long, fit].join(); if (el._s === st) return; el._s = st;
     el.style.fontSize = Math.min(3 + s.size * 0.105, fit / Math.max(long, 4)) * W / 100 + 'px'; el.style.color = s.color;
-    const L = []; if (s.stroke) RING.forEach(function (r) { L.push((r[0] * s.stroke * 0.0011).toFixed(4) + 'em ' + (r[1] * s.stroke * 0.0011).toFixed(4) + 'em 0 #111'); });
+    const L = []; if (s.stroke) RING.forEach(function (r) { L.push((r[0] * s.stroke * 0.0011).toFixed(4) + 'em ' + (r[1] * s.stroke * 0.0011).toFixed(4) + 'em 0 ' + (s.strokeC || '#111')); });
     if (s.shadow) L.push('0 .05em .1em rgba(0,0,0,' + s.shadow / 110 + ')', '0 .02em .3em rgba(0,0,0,' + s.shadow / 190 + ')'); el.style.textShadow = L.join(',') || 'none';
   }
   const rnd = function (n) { const x = Math.sin(n * 127.1) * 43758.5; return (x - Math.floor(x)) * 2 - 1; };

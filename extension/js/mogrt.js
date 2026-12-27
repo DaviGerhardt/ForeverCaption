@@ -52,8 +52,8 @@
     const has = (t, i) => { const v = t - b.readInt32LE(t); return 4 + i * 2 + 2 <= b.readUInt16LE(v) && b.readUInt16LE(v + 4 + i * 2) > 0; }, done = {};
     L.forEach((x) => {
       const run = x.r, v0 = run - b.readInt32LE(run), o = b.readUInt16LE(v0) >= 8 ? b.readUInt16LE(v0 + 6) : 0; if (!o) return; const t = run + o + b.readUInt32LE(run + o); if (done[t]) return; done[t] = 1; // campo 1 = estilo
-      const W = {}; if (look.color) W[2] = (p) => rgb(p, [1, 3, 5].map((i) => parseInt(look.color.substr(i, 2), 16))); // campos do estilo: 2 = cor, 4 = cor do contorno, 5 = tem contorno, 6 = grossura
-      if (look.stroke !== undefined) { W[5] = (p) => { out[p] = look.stroke > 0 ? 1 : 0; }; W[6] = (p) => out.writeFloatLE(look.stroke, p); if (!has(t, 4)) W[4] = (p) => rgb(p, [0, 0, 0]); }
+      const W = {}; const of = (c) => (p) => rgb(p, [1, 3, 5].map((i) => parseInt(c.substr(i, 2), 16))); if (look.color) W[2] = of(look.color); if (look.strokeC) W[4] = of(look.strokeC); // campos do estilo: 2 = cor, 4 = cor do contorno, 5 = tem contorno, 6 = grossura
+      if (look.stroke !== undefined) { W[5] = (p) => { out[p] = look.stroke > 0 ? 1 : 0; }; W[6] = (p) => out.writeFloatLE(look.stroke, p); if (!look.strokeC && !has(t, 4)) W[4] = (p) => rgb(p, [0, 0, 0]); }
       const I = Object.keys(W).map(Number); if (!I.length) return; const v = t - b.readInt32LE(t), n = b.readUInt16LE(v), size = Math.max(n, 6 + Math.max.apply(null, I) * 2); if (v < 0 || v + n > b.length) return;
       const nv = Buffer.alloc(size); b.copy(nv, 0, v, v + n); nv.writeUInt16LE(size, 0); const vt = add(nv); I.forEach((k) => { const at = add(Buffer.alloc(4)); if (at - t > 65535) return; out.writeUInt16LE(at - t, vt + 4 + k * 2); W[k](at); }); out.writeInt32LE(t - vt, t);
     });
@@ -121,9 +121,9 @@
     xml = apply(xml.replace(home, () => home2)).replace(COMP, (c, id) => (off.indexOf(id) >= 0 ? c.replace(/<Bypass>[^<]*</, '<Bypass>true<') : on.indexOf(id) >= 0 ? c.replace(/<Bypass>[^<]*</, '<Bypass>false<') : c));
     return fresh.length ? xml.replace(/<\/PremiereData>\s*$/, () => apply(fresh.join('\n')) + '\n</PremiereData>\n') : xml;
   };
-  M.color = function (b) { // -> #rrggbb do primeiro texto. Sem cor escrita = branco
-    const x = open(b)[0]; if (!x) return ''; const f = (t, i) => { const v = t - b.readInt32LE(t), o = 4 + i * 2 + 2 > b.readUInt16LE(v) ? 0 : b.readUInt16LE(v + 4 + i * 2); return o ? t + o : 0; }, s = f(x.r, 1), st = s && s + b.readUInt32LE(s), c = st && f(st, 2), t = c && c + b.readUInt32LE(c);
-    return '#' + [0, 1, 2].map((i) => { const p = t && f(t, i); return (p ? b[p] : 255).toString(16).padStart(2, '0'); }).join('');
+  M.color = function (b, k) { // -> #rrggbb do primeiro texto. Sem cor escrita = branco
+    const x = open(b)[0]; if (!x) return ''; const f = (t, i) => { const v = t - b.readInt32LE(t), o = 4 + i * 2 + 2 > b.readUInt16LE(v) ? 0 : b.readUInt16LE(v + 4 + i * 2); return o ? t + o : 0; }, s = f(x.r, 1), st = s && s + b.readUInt32LE(s), c = st && f(st, k || 2), t = c && c + b.readUInt32LE(c);
+    return '#' + [0, 1, 2].map((i) => { const p = t && f(t, i); return (p ? b[p] : k ? 0 : 255).toString(16).padStart(2, '0'); }).join('');
   };
   // Sobe a legenda `up` da altura da tela, para nao cobrir quem fala ao mesmo tempo. Com posicao geral no grafico, mexe so nela;
   // sem (o Premiere so grava quando a pessoa ja mexeu), sobe o texto e as formas, um por um.
@@ -148,12 +148,12 @@
     parts.m[file] = { key, v }; return v;
   }; parts.m = {};
   // -> { ae: true } (feito no After Effects: o texto muda pelo proprio Premiere) ou { text, dur }
-  M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur, line: lineOf(v), color: M.color(v.blob), font: M.font(v.blob), stroke: M.stroke(v.blob) }; };
+  M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur, line: lineOf(v), color: M.color(v.blob), font: M.font(v.blob), stroke: M.stroke(v.blob), strokeC: M.color(v.blob, 4) }; };
 
   // tamanho que o Premiere guarda junto do texto: e o que ele devolve ao ler o clipe, serve para conferir
   // look = { color: '#rrggbb' ou '' (a do template), up: quanto sobe, size: vezes o tamanho do template, fx: efeitos do painel (sem = os do template),
   //          font: nome interno, stroke: grossura do contorno, lit: cor da palavra que esta sendo dita, ks: [{ t: palavra, a: instante em ticks, desde o comeco da legenda }] }
-  const block = (v, text, look) => { const b = M.swap(v.blob, text); return look && (look.color || look.font || look.stroke !== undefined) ? M.paint(b, look) : b; };
+  const block = (v, text, look) => { const b = M.swap(v.blob, text); return look && (look.color || look.font || look.strokeC || look.stroke !== undefined) ? M.paint(b, look) : b; };
   // -> [{ a, b }] um bloco por palavra, todos do mesmo tamanho; sem palavra acendendo, um so
   const blocks = function (v, text, look) {
     const b = block(v, text, look), W = look && look.lit && look.ks || []; if (!W.length) return [{ a: 0, b }];
