@@ -16,7 +16,7 @@
   const fx = function (k, on, p) { return { k: k, on: on ? 1 : 0, p: p || (FC.FX[k] || { p: [] }).p.map(function (x) { return x[1]; }) }; };
   FC.FX = { pop: { n: 'Pop in', p: [['Força', 55], ['Duração', 35]] }, wave: { n: 'Wave warp', p: [['Altura', 35], ['Largura', 45], ['Velocidade', 50]] }, trem: { n: 'Tremidinha', p: [['Força', 40], ['Velocidade', 55]] } };
   FC.newFx = fx;
-  FC.style = function (n, o) { return Object.assign({ n: n, tpl: '', font: 'Segoe UI Bold', size: 46, color: '#ffffff', stroke: 0, shadow: 60, y: 20, label: 'Iris', lit: '', fx: [fx('pop', 1), fx('wave', 0), fx('trem', 0)] }, o); };
+  FC.style = function (n, o) { return Object.assign({ n: n, tpl: '', font: 'Segoe UI Bold', size: 46, color: '#ffffff', stroke: 0, shadow: 60, y: 20, lit: '', fx: [fx('pop', 1), fx('wave', 0), fx('trem', 0)] }, o); };
   const defaults = {
     model: 'preciso', keep: 1, direct: 1, words: 3, cas: 0, punc: 0, mul: 0, cens: 0, vert: 0,
     tracks: {},   // { A1: { n: nome, on: 1 } }
@@ -31,22 +31,23 @@
   if (!c.ap) { c.direct = 0; c.ap = 1; } // legenda na timeline e nova: a pessoa liga o "Aplicar direto" depois de ver funcionando
   if (c.model !== 'leve') c.model = 'preciso'; // o "Maximo" saiu: errava mais e era mais lento
   c.folks = obj(c.folks);
-  if (!c.styles) c.styles = { qgrito: FC.style('Grito', { size: 78, color: '#ff4d4d', stroke: 35, label: 'Rose', fx: [fx('pop', 1), fx('wave', 0), fx('trem', 1, [90, 85])] }), qdeboche: FC.style('Deboche', { color: '#ffe03d', size: 50, label: 'Yellow', fx: [fx('pop', 0), fx('wave', 1), fx('trem', 0)] }) };
+  if (!c.styles) c.styles = { qgrito: FC.style('Grito', { size: 78, color: '#ff4d4d', stroke: 35, fx: [fx('pop', 1), fx('wave', 0), fx('trem', 1, [90, 85])] }), qdeboche: FC.style('Deboche', { color: '#ffe03d', size: 50, fx: [fx('pop', 0), fx('wave', 1), fx('trem', 0)] }) };
   let t = 0;
   FC.saveConfig = function (now) { clearTimeout(t); if (now === true) { t = 0; save(FC.paths.config, c); } else t = setTimeout(function () { FC.saveConfig(true); }, 300) || 1; };
 
-  const COLORS = ['#ffffff', '#8fd8ff', '#ffe03d', '#8df0a8', '#ff9ad5', '#ffb27a'], LABELS = ['Iris', 'Caribbean', 'Mango', 'Forest', 'Rose', 'Lavender'];
+  const COLORS = ['#ffffff', '#8fd8ff', '#ffe03d', '#8df0a8', '#ff9ad5', '#ffb27a'], TONS = ['#7c86d8', '#2fbf9a', '#f0a03c', '#5c9a55', '#ee7aa8', '#c79ae0']; // tom = cor do nome da pessoa na aba Falas
+  Object.keys(c.styles).forEach(function (k) { const s = c.styles[k], i = ['Iris', 'Caribbean', 'Mango', 'Forest', 'Rose', 'Lavender'].indexOf(s.label); if (k[0] !== 'q' && !s.tom) s.tom = TONS[Math.max(0, i)]; delete s.label; }); // ate a 0.1.15 vinha da label do Premiere
   FC.track = function (id) { // primeira vez de uma faixa: nome e estilo de partida
     const n = Number(String(id).replace(/\D/g, '')) || 1;
     if (!c.tracks[id]) c.tracks[id] = { n: 'Faixa ' + n, on: 1, ask: 1 }; // ask: ninguem disse ainda de quem e
-    if (!c.styles[id]) c.styles[id] = FC.style('', { color: COLORS[(n - 1) % 6], label: LABELS[(n - 1) % 6] });
+    if (!c.styles[id]) c.styles[id] = FC.style('', { color: COLORS[(n - 1) % 6], tom: TONS[(n - 1) % 6] });
     return c.tracks[id];
   };
   // Pessoa: a dona de uma faixa (A1, A2...), quem usa o plugin (EU) ou uma voz que ele separou (P...)
   FC.person = function (id, n) {
     if (id[0] === 'A') return FC.track(id);
     if (!c.folks[id]) { let k = 1; const has = function (x) { return Object.keys(c.folks).some(function (y) { return c.folks[y].n === x; }); }; while (has('Pessoa ' + k)) k++; c.folks[id] = n ? { n: n } : { n: id === 'EU' ? 'Eu' : 'Pessoa ' + k, auto: 1 }; }
-    if (!c.styles[id]) { const u = {}; Object.keys(c.folks).concat(Object.keys(c.tracks)).forEach(function (y) { if (c.styles[y]) u[c.styles[y].color] = 1; }); let i = id === 'EU' ? 0 : COLORS.findIndex(function (x) { return !u[x]; }); if (i < 0) i = Object.keys(c.folks).length % 6; c.styles[id] = FC.style('', { color: COLORS[i], label: LABELS[i] }); }
+    if (!c.styles[id]) { const u = {}; Object.keys(c.folks).concat(Object.keys(c.tracks)).forEach(function (y) { if (c.styles[y]) u[c.styles[y].color] = 1; }); let i = id === 'EU' ? 0 : COLORS.findIndex(function (x) { return !u[x]; }); if (i < 0) i = Object.keys(c.folks).length % 6; c.styles[id] = FC.style('', { color: COLORS[i], tom: TONS[i] }); }
     return c.folks[id];
   };
   // tamanho e efeitos: 1 = os do painel, 0 = os do template. Estilo rapido ja nasce com os dele

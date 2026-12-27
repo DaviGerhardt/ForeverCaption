@@ -5,7 +5,6 @@
   const FC = window.FC, T = window.FC_TEXT, E = FC.engine, C = FC.config, P = FC.project, FX = FC.FX, G = FC.gloss;
   const $ = function (i) { return document.getElementById(i); }, body = $('body'), over = $('over');
   const esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
-  const LABEL = { Iris: '#7c86d8', Caribbean: '#2fbf9a', Lavender: '#c79ae0', Cerulean: '#3fb0d8', Forest: '#5c9a55', Rose: '#ee7aa8', Mango: '#f0a03c', Purple: '#9a5fd0', Magenta: '#d957c8', Yellow: '#e2d24a' };
   const U = { tab: 0, sel: '', sty: '', job: null, pct: 0, last: null, dl: null, err: '', open: -1, tpls: null, fonts: null };
   const why = function (e) { return String(e && e.message || e).replace(/\.$/, ''); };
   const sec = function (n) { return (n < 10 ? n.toFixed(1) : String(Math.round(n))).replace('.', ','); };
@@ -47,7 +46,7 @@
   const PLAY = '<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 1.500v11l9-5.500z"/></svg>', STOP = '<svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="2" width="10" height="10" rx="2"/></svg>';
   const shown = function (f) { return C.mul ? T.clean(f.ws) : f.ws; };
   const line = function (f) { const o = opts(); return shown(f).map(function (w) { const t = T.show(w.t, o); return !t ? '' : '<span class="w' + (T.doubt(w) ? ' dv' : '') + '" data-at="' + w.a.toFixed(2) + '">' + esc(t) + '</span>'; }).filter(Boolean).join(' ') || '<span style="color:var(--faint)">só muletas</span>'; };
-  const headOf = function (f) { const q = f.q && C.styles[f.q]; return '<div><b style="color:' + LABEL[C.styles[f.w].label] + '">' + esc(who(f.w).n) + (f.wd ? ' ?' : '') + '</b>' + tc(f.a) + (q ? '<s>' + esc(q.n) + '</s>' : '') + '</div><p>' + line(f) + '</p>'; };
+  const headOf = function (f) { const q = f.q && C.styles[f.q]; return '<div><b style="color:' + C.styles[f.w].tom + '">' + esc(who(f.w).n) + (f.wd ? ' ?' : '') + '</b>' + tc(f.a) + (q ? '<s>' + esc(q.n) + '</s>' : '') + '</div><p>' + line(f) + '</p>'; };
   const PLAIN = function () { return { cas: C.cas, punc: C.punc, cens: 0 }; }, shownText = function (f) { return f.ws.map(function (w) { return T.show(w.t, PLAIN()) || w.t; }).join(' '); };
   const opt = function (v, t, on) { return '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>'; };
   const DOTS = '<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="3.500" cy="9" r="1.700"/><circle cx="9" cy="9" r="1.700"/><circle cx="14.500" cy="9" r="1.700"/></svg>';
@@ -268,7 +267,7 @@
     if (Object.keys(miss).length) { choose(L, Object.keys(miss)); return; }
     const by = {}; P.falas.forEach(function (f) { by[f.id] = f; });
     const PS = {}; for (const k of Object.keys(C.styles)) { const s = C.styles[k]; if (s.fontOn && !PS[s.font]) PS[s.font] = await FC.library.psName(s.font); }
-    const list = T.captions(P.falas, opts()).map(function (c) { const f = by[c.f], q = f.q && C.styles[f.q]; return { a: c.a, b: c.b, t: c.t, l: c.l, up: c.l, w: f.w, tpl: tplOf(f), label: (q || C.styles[f.w]).label, color: colorOf(f), ks: c.ks, lit: (q || C.styles[f.w]).lit || '', size: (q || C.styles[f.w]).size / 46, lift: ((q || C.styles[f.w]).y - 20) * 0.008, font: (q || C.styles[f.w]).fontOn ? PS[(q || C.styles[f.w]).font] : '', stroke: (q || C.styles[f.w]).strokeOn || (q || C.styles[f.w]).stroke ? (q || C.styles[f.w]).stroke * 0.3 : undefined, strokeC: (q || C.styles[f.w]).strokeC || '', fx: FC.own(q ? f.q : f.w) ? (q || C.styles[f.w]).fx.filter(function (x) { return FX[x.k]; }).map(function (x) { return { k: x.k, on: x.on, p: x.p }; }) : null }; }); if (!list.length) { toast('Não tem texto para aplicar'); return; }
+    const list = T.captions(P.falas, opts()).map(function (c) { const f = by[c.f], q = f.q && C.styles[f.q]; return { a: c.a, b: c.b, t: c.t, l: c.l, up: c.l, w: f.w, tpl: tplOf(f), color: colorOf(f), ks: c.ks, lit: (q || C.styles[f.w]).lit || '', size: (q || C.styles[f.w]).size / 46, lift: ((q || C.styles[f.w]).y - 20) * 0.008, font: (q || C.styles[f.w]).fontOn ? PS[(q || C.styles[f.w]).font] : '', stroke: (q || C.styles[f.w]).strokeOn || (q || C.styles[f.w]).stroke ? (q || C.styles[f.w]).stroke * 0.3 : undefined, strokeC: (q || C.styles[f.w]).strokeC || '', fx: FC.own(q ? f.q : f.w) ? (q || C.styles[f.w]).fx.filter(function (x) { return FX[x.k]; }).map(function (x) { return { k: x.k, on: x.on, p: x.p }; }) : null }; }); if (!list.length) { toast('Não tem texto para aplicar'); return; }
     const W = []; list.forEach(function (c) { if (W.indexOf(c.w) < 0) W.push(c.w); }); if (W.length < 6) list.forEach(function (c) { c.l = W.indexOf(c.w); }); // uma faixa para cada pessoa: da para selecionar e pintar todas dela de uma vez
     const from = list[0].a, to = list.reduce(function (m, c) { return Math.max(m, c.b); }, 0);
     try {

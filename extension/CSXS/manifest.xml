@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- ForeverCaption - by revmpt -->
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.revmpt.forevercaption" ExtensionBundleVersion="0.1.15" ExtensionBundleName="ForeverCaption" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.revmpt.forevercaption" ExtensionBundleVersion="0.1.16" ExtensionBundleName="ForeverCaption" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.revmpt.forevercaption.panel" Version="0.1.15"/>
+    <Extension Id="com.revmpt.forevercaption.panel" Version="0.1.16"/>
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
