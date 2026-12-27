@@ -28,6 +28,10 @@ jobs:
       - name: Conta-gotas com clique de verdade
         shell: powershell
         run: test/gotas.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: conta-gotas-foto
+          path: ${{ runner.temp }}/gotas.png
       - name: Motor ja montado?
         id: motor
         uses: actions/cache/restore@v4
