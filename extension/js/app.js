@@ -54,7 +54,7 @@
   }
   function v1() {
     if (!P.falas.length) return '<div class="empty"><p>' + (U.job ? 'As falas vão aparecendo aqui.' : 'As falas aparecem aqui depois de transcrever.') + '</p>' + (U.job ? '' : '<button class="btn p" data-a="tab:0">Ir para Transcrever</button>') + '</div>';
-    return sw('mul', C.mul, 'Tirar muletas', '“é...”, “hum” e repetições') + '<div id="list"></div>';
+    return sw('mul', C.mul, 'Tirar muletas', '“é...”, “hum” e repetições') + '<p class="note" id="dbt" hidden>Palavra com <span class="dvx">sublinhado amarelo</span>: ele não teve certeza. Clique para conferir ou trocar.</p><div id="list"></div>';
   }
   // atualiza a lista sem redesenhar o que ja esta la (a fala aberta continua aberta)
   function list(fresh) {
@@ -68,6 +68,7 @@
       if (f.id === U.sel && !e.classList.contains('on')) { e.classList.add('on'); hd.setAttribute('aria-expanded', true); e.querySelector('.fi').innerHTML = inside(f); e.querySelector('.fb').style.height = 'auto'; }
     });
     Object.keys(have).forEach(function (k) { have[k].remove(); });
+    $('dbt').hidden = !P.falas.some(function (f) { return f.ws.some(T.doubt); });
   }
   const node = function (id) { return document.querySelector('.f[data-f="' + id + '"]'); };
   function slide(e, on) { // abre e fecha com a altura de verdade
@@ -88,7 +89,7 @@
   const far = function (s) { return s.fx.some(function (f) { return !FX[f.k] && f.on; }) || !!s.tpl; };
   function v2() {
     const s = cur(), L = U.tpls || (U.tpls = FC.library.templates()), P1 = styles(), miss = s.tpl && !L.some(function (t) { return t.file === s.tpl; });
-    return '<div class="pv ' + (C.vert ? 'v' : '') + '"><div class="box" id="pvb">' + (C.vert ? '<div class="safe" title="Botões do TikTok"></div>' : '') + '<div class="cap" id="pvc"></div></div><div class="nt" id="pvn"' + (far(s) ? '' : ' hidden') + '>Prévia aproximada</div><div class="rt"><button data-a="vert:0" class="' + (C.vert ? '' : 'on') + '">16:9</button><button data-a="vert:1" class="' + (C.vert ? 'on' : '') + '">9:16</button></div></div>' +
+    return '<div class="pv ' + (C.vert ? 'v' : '') + '"><div class="box" id="pvb">' + (C.vert ? '<div class="safe" title="Aqui ficam os botões do TikTok. É só um aviso, não aparece no vídeo."></div>' : '') + '<div class="cap" id="pvc"></div></div><div class="nt" id="pvn"' + (far(s) ? '' : ' hidden') + '>Prévia aproximada</div><div class="rt"><button data-a="vert:0" class="' + (C.vert ? '' : 'on') + '">16:9</button><button data-a="vert:1" class="' + (C.vert ? 'on' : '') + '">9:16</button></div></div>' +
       '<div>' + (P1.length ? '<h2>Estilo de cada pessoa</h2><div class="r" style="margin-bottom:14px">' + P1.map(chip).join('') + '</div>' : '') + '<h2>Estilos rápidos</h2><div class="r">' + FC.quick().map(chip).join('') + '<button class="chip" data-a="newq">+ Novo</button></div>' + (U.sty[0] === 'q' ? '<div class="r" style="flex-wrap:nowrap;margin-top:10px"><input class="name" id="qn" value="' + esc(s.n) + '" maxlength="24" aria-label="Nome do estilo"><button class="btn" data-a="delq">Apagar</button></div>' : '') + '</div>' +
       '<div><h2>Template</h2><select id="tpl" aria-label="Template"><option value="">Sem template</option>' + (miss ? '<option selected value="' + esc(s.tpl) + '">Não encontrado</option>' : '') + L.map(function (t) { return '<option value="' + esc(t.file) + '"' + (s.tpl === t.file ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select><div id="tplv"></div></div>' +
       '<div><h2>Efeitos</h2><div id="fxs">' + fxs(s) + '</div><div id="add"><button class="btn" style="width:100%" data-a="add">+ Efeito ou preset</button></div></div>' +
@@ -113,7 +114,7 @@
   let tt = 0; function toast(m, act, fn) { const s = $('toast').firstChild; s.textContent = m; if (act) { const b = document.createElement('button'); b.textContent = act; b.addEventListener('click', function () { $('toast').classList.remove('on'); fn(); }); s.appendChild(b); } $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { $('toast').classList.remove('on'); }, act ? 6000 : 2400); }
   (function tick(now) { // previa ao vivo
     const e = $('pvc'), b = $('pvb');
-    if (e && !document.hidden) { const s = cur(), W = b.clientWidth * (C.vert ? 1.25 : 1); FC.preview.put(e, T.show(TEXT[U.sty] || 'Tem um só.', Object.assign(opts(), { punc: C.punc || /!/.test(TEXT[U.sty] || '') })), s, W); e.style.bottom = C.vert ? s.y * 0.6 + 22 + '%' : s.y * 0.8 + '%'; e.style.right = C.vert ? '20%' : '4%'; e.style.left = C.vert ? '6%' : '4%'; FC.preview.move(e, s, now / 1000 % 2.4, now / 1000); }
+    if (e && !document.hidden) { const s = cur(), W = b.clientWidth * (C.vert ? 1.25 : 1); FC.preview.put(e, T.show(TEXT[U.sty] || 'Tem um só.', Object.assign(opts(), { punc: C.punc || /!/.test(TEXT[U.sty] || '') })), s, W, C.vert ? 92 : 118); e.style.bottom = C.vert ? s.y * 0.6 + 22 + '%' : s.y * 0.8 + '%'; e.style.left = e.style.right = C.vert ? '18%' : '4%'; /* no meio da tela, sem encostar nos botoes do TikTok */ FC.preview.move(e, s, now / 1000 % 2.4, now / 1000); }
     requestAnimationFrame(tick);
   })(0);
 
@@ -143,7 +144,7 @@
     const old = P.falas, me = U.job = { stop: false, h: null, wait: true }; U.pct = 0; U.last = null; U.sel = ''; P.falas = []; draw(); const t0 = Date.now();
     try {
       const cap = await load(); if (me.stop) throw new Error('cancelado');
-      cap.tracks.forEach(function (t) { const first = !C.tracks[t.id], k = FC.track(t.id); if (first && t.name) k.n = t.name.slice(0, 24); }); FC.saveConfig();
+      cap.tracks.forEach(function (t) { const first = !C.tracks[t.id], k = FC.track(t.id); if (first && t.name) k.n = t.name.slice(0, 24); if (t.name) k.f = t.name; }); FC.saveConfig();
       const use = cap.tracks.filter(function (t) { return C.tracks[t.id].on; }); if (!use.length) throw new Error('todas as faixas estão em Ignorar');
       if (U.tab === 0) draw();
       me.h = E.transcribe({ tracks: use, from: cap.from, to: cap.to, glossary: G.get() }, function (F) { me.wait = false; F.forEach(function (f) { if (!f.id) f.id = newId(); }); const none = !P.falas.length; P.falas = F; if (U.tab === 1) { if (none) draw(); else list(true); } }, function (x) { U.pct = x; me.wait = false; prog(); });
@@ -164,7 +165,7 @@
   function cfg(quiet) {
     const y = quiet && over.querySelector('.view') ? over.querySelector('.view').scrollTop : 0;
     over.innerHTML = '<div class="sheet"><header><h2>Ajustes</h2><button class="ic" data-a="close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></button></header><div class="view">' +
-      '<div><h2>Transcrição no seu PC</h2>' + seg('model', [['preciso', 'Preciso'], ['leve', 'Leve']]) + '<p class="note">' + (C.model === 'leve' ? 'Para PC fraco. Erra mais nas gírias.' : 'O que mais acerta.') + ' <span id="mot">' + esc(motor()) + '</span></p>' + (getCard() ? '<div style="margin-top:10px">' + getCard() + '</div>' : '') + sw('keep', C.keep, 'Deixar pronto ao abrir', 'Sai da memória depois de 5 minutos parado') + '</div>' +
+      '<div><h2>Transcrição no seu PC</h2>' + seg('model', [['maximo', 'Máximo'], ['preciso', 'Preciso'], ['leve', 'Leve']]) + '<p class="note">' + (C.model === 'leve' ? 'Para PC fraco. Erra mais nas gírias.' : C.model === 'maximo' ? 'O que mais acerta, mas demora mais. Pede uma boa placa de vídeo.' : 'Bom e rápido.') + ' <span id="mot">' + esc(motor()) + '</span></p>' + (getCard() ? '<div style="margin-top:10px">' + getCard() + '</div>' : '') + sw('keep', C.keep, 'Deixar pronto ao abrir', 'Sai da memória depois de 5 minutos parado') + '</div>' +
       '<div><h2>Texto</h2>' + sw('flip:punc', C.punc, 'Mostrar pontuação') + sw('flip:cens', C.cens, 'Censurar palavrão', 'c******') + '</div>' +
       '<div><h2>Glossário</h2>' + '<p class="note" style="margin:0 2px 10px">Gírias, inglês e termos de jogo ele já conhece. Aqui entram os seus: apelidos, nomes e piadas internas.</p><div class="r" style="margin:0 0 10px">' + G.words.map(function (g, i) { return '<button class="chip" data-a="gd:' + i + '" aria-label="Tirar ' + esc(g) + '">' + esc(g) + ' ×</button>'; }).join('') + '</div><form id="gf" class="r" style="flex-wrap:nowrap"><input id="gi" class="name" style="font-weight:400" maxlength="40" placeholder="Nova palavra ou gíria" aria-label="Nova palavra" autocomplete="off" spellcheck="false"><button class="btn">Guardar</button></form></div>' +
       '<div class="about"><svg width="34" height="34" aria-hidden="true"><use href="#logo"/></svg><div><b>ForeverCaption</b><small>by revmpt · versão ' + esc(FC.version) + '</small></div></div><div style="margin-top:-8px"><button class="btn" data-a="upd" style="width:100%">Procurar atualizações</button><p class="note" id="updm" role="status">' + esc(updMsg) + '</p></div></div></div>';

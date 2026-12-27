@@ -23,6 +23,8 @@ ok(cx('não tem resto de comida, o resto do time foi') === 'não tem resto de co
 ok(cx('resso o pai, usa o res e dá slou') === 'ressou o pai, usa o ress e dá slow', 'ress, ressou, slow'); ok(cx('ele rezou muito') === 'ele rezou muito', '"rezou" de verdade fica');
 c = T.correct(W('usa o orbe de lentidam', 0, 0.3, 0.4), G); ok(c[4].s === 'lentidão', 'habilidade em portugues: sugere', c[4].s); c = T.correct(W('perdi o foco e a bateria', 0, 0.3, 0.9), G); ok(tx(c) === 'perdi o foco e a bateria' && !c.some(T.doubt), 'habilidade com nome comum nao mexe na frase');
 c = T.correct(W('guarda para o round', 0, 0.3, 0.4), G); ok(!c.some((w) => w.s), 'palavra curta comum nao ganha sugestao boba'); 
+ok(cx('já tô só agachando e spamando') === 'já tô só agachando e spammando' && cx('vai logo 50 atira no peito') === 'vai logo 50 tiro no peito' && cx('boa parceiro trade aí') === 'boa parceiro tradei aí' && cx('beleza a movie é op') === 'beleza a mov é op' && cx('faz uma mult legal') === 'faz uma ult legal', '2o caso real: spammando, 50 tiro, tradei, mov, ult');
+c = T.correct(W('poderia mas o pai pirou', 0, 0.3, 0.9), G); ok(c[4].s === 'pinou' && c[4].t === 'pirou', '"pirou": so sugere "pinou"'); ok(cx('atira nele, fiz um trade bom, vi o movie ontem') === 'atira nele, fiz um trade bom, vi o movie ontem', 'fora do contexto nao mexe');
 // muletas
 const cl = (s) => tx(T.clean(W(s, 0))); ok(cl('É... foi, hum, estratégia.') === 'foi, estratégia.' && cl('eu eu acho que que sim') === 'eu acho que sim', 'tira muletas e gagueira', cl('É... foi, hum, estratégia.'));
 ok(cl('é bom, calma, calma, não não não') === 'é bom, calma, calma, não não não', 'nao tira o que e enfase');

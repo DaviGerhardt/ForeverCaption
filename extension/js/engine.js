@@ -10,6 +10,7 @@
   const HUB = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/';
   const MODELS = {
     preciso: { file: 'ggml-large-v3-turbo-q5_0.bin', mb: 547, sha1: 'e050f7970618a659205450ad97eb95a18d69c9ee' },
+    maximo: { file: 'ggml-large-v3-q5_0.bin', mb: 1031, sha1: 'e6e2ed78495d403bef4b7cff42ef4aaadcfea8de' },
     leve: { file: 'ggml-small-q5_1.bin', mb: 181, sha1: '6fe57ddcfdd1c6b07cdcc73aaf620810ce5fc771' },
   };
   Object.keys(MODELS).forEach(function (k) { MODELS[k].url = HUB + MODELS[k].file; });

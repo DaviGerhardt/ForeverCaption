@@ -51,7 +51,7 @@ select{height:40px;border-radius:10px;border:1px solid var(--line2);background:#
 .fh div{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums}
 .fh div b{font-weight:650}.fh div s{text-decoration:none;margin-left:auto;padding:1px 9px;border-radius:9px;background:#2a2f3d;color:#d5dbea}
 .fh p{margin:2px 0 0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
-.dv{border-bottom:2px dotted #f0c38e;color:#ffdcb0}
+.dv,.dvx{border-bottom:2px dotted #f0c38e;color:#ffdcb0}
 .fb{height:0;overflow:hidden;visibility:hidden;transition:height .34s var(--ease),visibility .34s}.on>.fb{visibility:visible}
 .fi{padding:4px 10px 10px;display:flex;flex-direction:column;gap:10px}
 textarea{width:100%;resize:none;height:62px;border:1px solid var(--line2);background:#0f1115;border-radius:10px;padding:8px 10px;font-size:16px}
