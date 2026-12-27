@@ -115,5 +115,23 @@
     if (def) try { const j = JSON.parse(def); j.capsuleID = guid(); if (ticks && xml.includes('<End>' + ticks + '</End>')) Object.keys(j.sourceInfoLocalized || {}).forEach((k) => { const s = j.sourceInfoLocalized[k], g = gcd(ticks, TICKS); if (s.duration) s.duration = { scale: TICKS / g, value: ticks / g }; }); j.capsuleName = name; ((j.capsuleNameLocalized || {}).strDB || []).forEach((x) => { x.str = name; }); const c = (j.clientControls || []).find((x) => x.type === 6 && x.value && x.value.strDB); if (c) c.value.strDB.forEach((x) => { x.str = text; }); def = JSON.stringify(j); } catch (e) {}
     fs.writeFileSync(out, M.zip(v.Z.filter((x) => !light || !/^thumb\.mp4$/i.test(x.name)).map((x) => (x === v.g ? { name: x.name, data: inner } : x.name === 'definition.json' && def ? { name: x.name, data: Buffer.from(def, 'utf8') } : x)))); return out;
   };
+  M.many = function (file, caps, out, raw) {
+    const v = parts(file), mark = (t, k) => { const b = block(v, t, k), h = crypto.createHash('md5').update(b).digest('hex').slice(0, 24) + (b.length + 12).toString(16).padStart(8, '0'); return ' BinaryHash="' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-') + '">' + b.toString('base64') + '\n\t\t'; };
+    const O = {}, re = /\n\t<(\w+) Object(?:ID|UID)="([^"]+)"[\s\S]*?\n\t<\/\1>/g; let m, top = 0; while ((m = re.exec(v.xml))) { O[m[2]] = { tag: m[1], x: m[0] }; if (/^\d+$/.test(m[2])) top = Math.max(top, +m[2]); }
+    const roots = Object.keys(O).filter((k) => O[k].tag === 'VideoClipTrackItem'), item = /<TrackItem Index="0" ObjectRef="(\d+)"\/>/.exec(v.xml); if (roots.length !== 1 || !item || item[1] !== roots[0]) return false;
+    const own = []; (function walk(k) { if (own.includes(k) || !O[k]) return; own.push(k); (O[k].x.match(/Object(?:U?Ref)="[^"]+"/g) || []).forEach((r) => walk(r.split('"')[1])); })(roots[0]);
+    const body = own.map((k) => O[k].x).join(''), BODY = (c) => (c.label === undefined ? M.lift(body, c.look && c.look.up) : M.lift(body, c.look && c.look.up).replace(/<VideoClip ObjectID=[\s\S]*?<\/VideoClip>/g, (y) => y.replace(/<Properties Version="1">/, (q) => q + '<asl.clip.label.color>' + c.rgb + '</asl.clip.label.color><asl.clip.label.name>BE.Prefs.LabelColors.' + c.label + '</asl.clip.label.name>'))), one = (c, i) => {
+      const ids = {}; own.forEach((k) => { ids[k] = /^\d+$/.test(k) ? String(++top) : guid(); });
+      let x = i ? BODY(c).replace(/(Object(?:ID|UID|Ref|URef)=")([^"]+)"/g, (q, a, k) => a + (ids[k] || k) + '"').replace(/<ClipID>[^<]*/g, () => '<ClipID>' + guid()) : BODY(c);
+      x = born(x, c.name, c.ticks).replace(RE, (q, a, old, val) => a + mark(c.text, c.look) + '<'); if (i) x = x.replace(/(<TrackItem Version="\d+">\s*)(<End>)\d+/, (q, a, e) => a + '<Start>' + c.at + '</Start>\n\t\t\t\t' + e + (c.at + c.ticks)); return { x, id: i ? ids[roots[0]] : roots[0] };
+    }, A = caps.map(one), end = caps[caps.length - 1].at + caps[caps.length - 1].ticks, old = /<End>(\d+)/.exec(O[roots[0]].x)[1];
+    let xml = v.xml, def = v.def; own.forEach((k) => { xml = xml.replace(O[k].x, () => ''); });
+    xml = xml.split('<OriginalDuration>' + old + '<').join('<OriginalDuration>' + end + '<').replace(item[0], A.map((a, i) => '<TrackItem Index="' + i + '" ObjectRef="' + a.id + '"/>').join('\n\t\t\t\t\t')).replace('\n</PremiereData>', () => A.map((a) => a.x).join('') + '\n</PremiereData>');
+    const seen = {}; (v.xml.match(/ObjectUID="[^"]+"/g) || []).forEach((x) => { seen[x.slice(11, -1)] = guid(); }); Object.keys(seen).forEach((k) => { xml = xml.split(k).join(seen[k]); if (def) def = def.split(k).join(seen[k]); });
+    if (def) { const j = JSON.parse(def); j.capsuleID = guid(); j.capsuleName = 'ForeverCaption'; Object.keys(j.sourceInfoLocalized || {}).forEach((k) => { const g = gcd(end, TICKS); j.sourceInfoLocalized[k].duration = { scale: TICKS / g, value: end / g }; }); def = JSON.stringify(j); }
+    if (raw) { fs.writeFileSync(out, v.gz ? zlib.gzipSync(Buffer.from(xml, 'utf8')) : Buffer.from(xml, 'utf8')); return seen[/<Sequence ObjectUID="([^"]+)/.exec(v.xml)[1]]; }
+    const inner = M.zip(v.Y.map((x) => (x === v.p ? { name: x.name, data: v.gz ? zlib.gzipSync(Buffer.from(xml, 'utf8')) : Buffer.from(xml, 'utf8') } : x)));
+    fs.writeFileSync(out, M.zip(v.Z.filter((x) => !/^thumb\.mp4$/i.test(x.name)).map((x) => (x === v.g ? { name: x.name, data: inner } : x.name === 'definition.json' && def ? { name: x.name, data: Buffer.from(def, 'utf8') } : x)))); return true;
+  };
   M.file = parts; root.FC_MOGRT = M; if (typeof module !== 'undefined' && module.exports) module.exports = M;
 })(typeof window !== 'undefined' ? window : globalThis);
