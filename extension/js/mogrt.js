@@ -69,8 +69,11 @@
     out.writeUInt32LE(P.length, vec); put(L.slot, vec); R.forEach((r, i) => { put(vec + 4 + i * 4, r.run); out.writeInt32LE(8, r.run); put(r.run + 4, r.s); put(r.run + 8, r.x.on ? lit : plain); });
     out.writeUInt32LE(b.readUInt32LE(0) + out.length - b.length, 0); return out;
   };
-  // tamanho da letra: `k` vezes o do template
-  M.scale = function (b, k) { const f = sizeAt(b), o = Buffer.from(b); if (f) o.writeFloatLE(Math.min(600, Math.max(5, b.readFloatLE(f) * k)), f); return o; };
+  // tamanho da letra: `k` vezes o do template, pela Escala do texto (o tamanho escrito no bloco o Premiere ignora)
+  M.scale = function (xml, k) {
+    const ids = {}; (xml.match(/<VideoFilterComponent [\s\S]*?<\/VideoFilterComponent>/g) || []).filter((c) => c.includes('<MatchName>AE.ADBE Text<')).forEach((c) => (c.match(/ObjectRef="\d+"/g) || []).forEach((r) => { ids[r.slice(11, -1)] = 1; }));
+    return xml.replace(/<VideoComponentParam ObjectID="(\d+)"[\s\S]*?<\/VideoComponentParam>/g, (p, id) => (!ids[id] || !/<ParameterID>4</.test(p) ? p : p.replace(/\s*<CurrentValue>[^<]*<\/CurrentValue>/, '').replace(/((?:<StartKeyframe>|<Keyframes>|;)-?\d+,)(-?[\d.]+)/g, (q, a, v) => a + Math.min(4000, Math.round(+v * k * 100) / 100).toString().replace(/^(\d+)$/, '$1.'))));
+  };
   const sizeAt = function (b) { try { const r = 12 + b.readUInt32LE(12), f = (t, i) => { const q = t - b.readInt32LE(t), o = 4 + i * 2 + 2 > b.readUInt16LE(q) ? 0 : b.readUInt16LE(q + 4 + i * 2); return o ? t + o : 0; }, d = f(r, 0), p = d && f(d + b.readUInt32LE(d), 12), z = p ? b.readFloatLE(p) : 0; return z >= 10 && z <= 600 ? p : 0; } catch (e) { return 0; } };
 
   // ---------- efeitos ----------
@@ -143,7 +146,7 @@
   // tamanho que o Premiere guarda junto do texto: e o que ele devolve ao ler o clipe, serve para conferir
   // look = { color: '#rrggbb' ou '' (a do template), up: quanto sobe, size: vezes o tamanho do template, fx: efeitos do painel (sem = os do template),
   //          lit: cor da palavra que esta sendo dita, ks: [{ t: palavra, a: instante em ticks, desde o comeco da legenda }] }
-  const block = (v, text, look) => { let b = M.swap(v.blob, text); if (look && look.size && look.size !== 1) b = M.scale(b, look.size); return look && look.color ? M.tint(b, look.color) : b; };
+  const block = (v, text, look) => { const b = M.swap(v.blob, text); return look && look.color ? M.tint(b, look.color) : b; };
   // -> [{ a, b }] um bloco por palavra, todos do mesmo tamanho; sem palavra acendendo, um so
   const blocks = function (v, text, look) {
     const b = block(v, text, look), W = look && look.lit && look.ks || []; if (!W.length) return [{ a: 0, b }];
@@ -167,6 +170,7 @@
     const v = parts(file), S = blocks(v, text, look), b = S[0].b, len = (b.length + 12).toString(16).padStart(8, '0'), h = crypto.createHash('md5').update(b).digest('hex').slice(0, 24) + len, id = [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
     let xml = v.xml.replace(RE, (m, a, old, val) => a + (how === 1 ? '' : ' BinaryHash="' + id + '"') + '>' + b.toString('base64') + (/\s*$/.exec(val)[0] || '') + '<');
     if (S.length > 1) { const ip = /<InPoint>(\d{12,})<\/InPoint>/.exec(xml), t0 = ip ? +ip[1] : 914457600000000; xml = xml.replace(/<ArbVideoComponentParam [^>]*>(?:(?!<\/ArbVideoComponentParam>)[\s\S])*?<Name>Source Text<\/Name>[\s\S]*?<\/ArbVideoComponentParam>/, (m) => m.replace(/\s*<IsTimeVarying>[^<]*<\/IsTimeVarying>|\s*<Keyframes>[^<]*<\/Keyframes>/g, '').replace('<ParameterControlType>', '<IsTimeVarying>true</IsTimeVarying><ParameterControlType>').replace('<StartKeyframeValue', () => '<Keyframes>' + S.map((x) => (t0 + x.a) + ',' + x.b.toString('base64') + ';').join('') + '</Keyframes><StartKeyframeValue')); }
+    if (look && look.size && look.size !== 1) xml = M.scale(xml, look.size);
     if (look && look.fx) xml = M.effects(xml, look.fx, ticks || v.dur * TICKS);
     if (look && look.up) xml = M.lift(xml, look.up);
     if (ticks) xml = born(xml, name, ticks);
