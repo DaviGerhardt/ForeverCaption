@@ -44,20 +44,27 @@
     out.writeUInt32LE(b.readUInt32LE(0) + out.length - b.length, 0); return out;
   };
 
-  // Cor do texto (#rrggbb). So a cor do preenchimento muda. Como no texto, tudo que e novo vai para o fim do bloco.
-  M.tint = function (b, hex) {
-    const L = open(b); if (!L.length) return b; let out = Buffer.from(b); const rgb = [1, 3, 5].map((i) => parseInt(hex.substr(i, 2), 16)), add = (x) => { const at = out.length; out = Buffer.concat([out, x]); return at; };
-    while (out.length % 4) out = Buffer.concat([out, Buffer.alloc(1)]);
+  // Aparencia: { color: '#rrggbb', stroke: grossura do contorno, font: nome interno da fonte }. So muda o que vier.
+  // Como no texto, tudo que e novo vai para o fim do bloco: cada estilo ganha uma tabela de campos maior, apontando para la.
+  M.paint = function (b, look) {
+    const L = open(b); if (!L.length) return b; let out = Buffer.from(b); const add = (x) => { while (out.length % 4) out = Buffer.concat([out, Buffer.alloc(1)]); const at = out.length; out = Buffer.concat([out, x]); return at; };
+    const rgb = (slot, c) => { const v = Buffer.alloc(12), t = Buffer.alloc(8); [10, 8, 4, 5, 6].forEach((k, i) => v.writeUInt16LE(k, i * 2)); add(v); t.writeInt32LE(12, 0); c.forEach((k, i) => { t[4 + i] = k; }); const at = add(t); out.writeUInt32LE(at - slot, slot); };
+    const has = (t, i) => { const v = t - b.readInt32LE(t); return 4 + i * 2 + 2 <= b.readUInt16LE(v) && b.readUInt16LE(v + 4 + i * 2) > 0; }, done = {};
     L.forEach((x) => {
-      const run = x.r, v0 = run - out.readInt32LE(run), o = out.readUInt16LE(v0) >= 8 ? out.readUInt16LE(v0 + 6) : 0; if (!o) return; // campo 1 = estilo
-      const t = run + o + out.readUInt32LE(run + o), v = t - out.readInt32LE(t), n = out.readUInt16LE(v), cv = Buffer.alloc(12), c = Buffer.alloc(8); if (v < 0 || v + n > out.length) return;
-      const nv = Buffer.alloc((Math.max(n, 10) + 3) & ~3); out.copy(nv, 0, v, v + n); nv.writeUInt16LE(Math.max(n, 10), 0);
-      const vt = add(nv), slot = add(Buffer.alloc(4)); if (slot - t > 65535) return; // campo 2 do estilo = cor
-      [10, 8, 4, 5, 6].forEach((k, i) => cv.writeUInt16LE(k, i * 2)); add(cv); c.writeInt32LE(12, 0); rgb.forEach((k, i) => { c[4 + i] = k; }); const col = add(c);
-      out.writeUInt16LE(slot - t, vt + 8); out.writeUInt32LE(col - slot, slot); out.writeInt32LE(t - vt, t);
+      const run = x.r, v0 = run - b.readInt32LE(run), o = b.readUInt16LE(v0) >= 8 ? b.readUInt16LE(v0 + 6) : 0; if (!o) return; const t = run + o + b.readUInt32LE(run + o); if (done[t]) return; done[t] = 1; // campo 1 = estilo
+      const W = {}; if (look.color) W[2] = (p) => rgb(p, [1, 3, 5].map((i) => parseInt(look.color.substr(i, 2), 16))); // campos do estilo: 2 = cor, 4 = cor do contorno, 5 = tem contorno, 6 = grossura
+      if (look.stroke !== undefined) { W[5] = (p) => { out[p] = look.stroke > 0 ? 1 : 0; }; W[6] = (p) => out.writeFloatLE(look.stroke, p); if (!has(t, 4)) W[4] = (p) => rgb(p, [0, 0, 0]); }
+      const I = Object.keys(W).map(Number); if (!I.length) return; const v = t - b.readInt32LE(t), n = b.readUInt16LE(v), size = Math.max(n, 6 + Math.max.apply(null, I) * 2); if (v < 0 || v + n > b.length) return;
+      const nv = Buffer.alloc(size); b.copy(nv, 0, v, v + n); nv.writeUInt16LE(size, 0); const vt = add(nv); I.forEach((k) => { const at = add(Buffer.alloc(4)); if (at - t > 65535) return; out.writeUInt16LE(at - t, vt + 4 + k * 2); W[k](at); }); out.writeInt32LE(t - vt, t);
     });
-    out.writeUInt32LE(b.readUInt32LE(0) + out.length - b.length, 0); return out;
+    if (look.font) { const f = fontAt(b); if (f) { const n = Buffer.from(look.font, 'utf8'), z = Buffer.alloc(5 + n.length); z.writeUInt32LE(n.length, 0); n.copy(z, 4); const at = add(z); out.writeUInt32LE(at - f, f); } }
+    while (out.length % 4) out = Buffer.concat([out, Buffer.alloc(1)]); out.writeUInt32LE(b.readUInt32LE(0) + out.length - b.length, 0); return out;
   };
+  M.tint = (b, hex) => M.paint(b, { color: hex });
+  const fieldOf = (b, t, i) => { const q = t - b.readInt32LE(t), o = 4 + i * 2 + 2 > b.readUInt16LE(q) ? 0 : b.readUInt16LE(q + 4 + i * 2); return o ? t + o : 0; }, goOf = (b, p) => p + b.readUInt32LE(p);
+  const fontAt = function (b) { try { const d = fieldOf(b, goOf(b, 12), 0), v = d && fieldOf(b, goOf(b, d), 1), l = v && goOf(b, v); return l && b.readUInt32LE(l) ? l + 4 : 0; } catch (e) { return 0; } }; // documento, campo 1 = lista de fontes
+  M.font = (b) => { try { const f = fontAt(b), s = f && goOf(b, f); return s ? b.toString('utf8', s + 4, s + 4 + b.readUInt32LE(s)) : ''; } catch (e) { return ''; } };
+  M.stroke = (b) => { try { const x = open(b)[0], s = fieldOf(b, x.r, 1), t = s && goOf(b, s), on = t && fieldOf(b, t, 5), w = t && fieldOf(b, t, 6); return on && b[on] && w ? b.readFloatLE(w) : 0; } catch (e) { return 0; } };
   // Palavra acendendo: P = pedacos do texto [{ t, on }]; os acesos saem na cor `hex`, o resto como estava.
   // Os ponteiros deste formato so andam para a frente. Entao: o bloco, os trechos novos e, depois deles, duas copias do bloco, so para
   // emprestar o estilo (uma normal, outra com a cor acesa). Uma copia inteira vale sozinha porque os ponteiros sao relativos.
@@ -141,12 +148,12 @@
     parts.m[file] = { key, v }; return v;
   }; parts.m = {};
   // -> { ae: true } (feito no After Effects: o texto muda pelo proprio Premiere) ou { text, dur }
-  M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur, line: lineOf(v), color: M.color(v.blob) }; };
+  M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur, line: lineOf(v), color: M.color(v.blob), font: M.font(v.blob), stroke: M.stroke(v.blob) }; };
 
   // tamanho que o Premiere guarda junto do texto: e o que ele devolve ao ler o clipe, serve para conferir
   // look = { color: '#rrggbb' ou '' (a do template), up: quanto sobe, size: vezes o tamanho do template, fx: efeitos do painel (sem = os do template),
-  //          lit: cor da palavra que esta sendo dita, ks: [{ t: palavra, a: instante em ticks, desde o comeco da legenda }] }
-  const block = (v, text, look) => { const b = M.swap(v.blob, text); return look && look.color ? M.tint(b, look.color) : b; };
+  //          font: nome interno, stroke: grossura do contorno, lit: cor da palavra que esta sendo dita, ks: [{ t: palavra, a: instante em ticks, desde o comeco da legenda }] }
+  const block = (v, text, look) => { const b = M.swap(v.blob, text); return look && (look.color || look.font || look.stroke !== undefined) ? M.paint(b, look) : b; };
   // -> [{ a, b }] um bloco por palavra, todos do mesmo tamanho; sem palavra acendendo, um so
   const blocks = function (v, text, look) {
     const b = block(v, text, look), W = look && look.lit && look.ks || []; if (!W.length) return [{ a: 0, b }];

@@ -13,7 +13,20 @@
   }
 
   // ---------- templates ----------
+  // os que vem com o plugin (fontes de uso livre) abrem a mesma lista
+  const OURS = path.join(FC.paths.extension, 'modelos'), KIT = { Viral: ['Montserrat Black', 'Montserrat-Black'], 'Viral alto': ['Anton', 'Anton-Regular'], 'Viral gibi': ['Bangers', 'Bangers-Regular'] };
+  const kit = function (file) { return path.dirname(file || '') === OURS && KIT[path.basename(file, '.mogrt')] || null; };
   function templates() {
+    const mine = Object.keys(KIT).map(function (n) { return { file: path.join(OURS, n + '.mogrt'), name: n, t: 0, kit: 1 }; }).filter(function (x) { return fs.existsSync(x.file); });
+    return mine.concat(yours());
+  }
+  // fonte que falta: instala so para este usuario do Windows, sem pedir administrador -> true se instalou agora
+  async function need(file) {
+    const k = kit(file); if (!k || !proc.env.LOCALAPPDATA) return false; const have = await fonts(); if (have.some(function (n) { return n.toLowerCase() === k[0].toLowerCase() || n.toLowerCase() === k[0].toLowerCase() + ' regular'; })) return false;
+    const dir = path.join(proc.env.LOCALAPPDATA, 'Microsoft', 'Windows', 'Fonts'), to = path.join(dir, k[1] + '.ttf'); FC.mkdirp(dir); if (!fs.existsSync(to)) fs.copyFileSync(path.join(OURS, k[1] + '.ttf'), to);
+    await new Promise(function (ok, no) { const p = cp.spawn('reg.exe', ['add', 'HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts', '/v', k[0] + ' (TrueType)', '/t', 'REG_SZ', '/d', to, '/f'], { windowsHide: true }); p.on('error', no); p.on('close', function (c) { if (c) no(new Error('o Windows não deixou instalar a fonte')); else ok(); }); }); FC.log('fonte instalada', k[0]); return true;
+  }
+  function yours() {
     return walk(path.join(appData, 'Adobe', 'Common', 'Motion Graphics Templates'), '.mogrt', 5, [])
       .map(function (f) { let t = 0; try { t = fs.statSync(f).mtimeMs; } catch (e) {} return { file: f, name: path.basename(f).slice(0, -6), t: t }; }).sort(function (a, b) { return b.t - a.t || a.name.localeCompare(b.name, 'pt'); }); // os mais novos primeiro: os da pessoa ficam acima dos que vieram com o Premiere
   }
@@ -42,25 +55,25 @@
     } catch (e) { FC.log('previa do template', path.basename(file), e.message); return ''; }
   }
 
-  // ---------- presets do Premiere (so os nomes, por enquanto) ----------
-  function presets() {
-    const L = [], base = path.join(docs, 'Adobe'); let D = []; try { D = fs.readdirSync(base); } catch (e) {}
-    D.filter(function (d) { return /^Premiere Pro/i.test(d); }).forEach(function (d) { walk(path.join(base, d), 'effect presets and custom items.prfpset', 3, L); });
-    const t = L.map(function (f) { try { return { f: f, t: fs.statSync(f).mtimeMs }; } catch (e) { return null; } }).filter(Boolean).sort(function (a, b) { return b.t - a.t; })[0];
-    if (!t) return [];
-    try {
-      const xml = fs.readFileSync(t.f, 'utf8'), seen = {}, out = [], dec = function (s) { return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); }).replace(/&(amp;)+/g, '&'); };
-      // item da arvore que aponta para um preset (<Data>), e nao para uma pasta
-      const re = /\n\t<(\w+) ObjectID="\d+"[^>]*>([\s\S]*?)\n\t<\/\1>/g; let m;
-      while ((m = re.exec(xml))) { if (!/TreeItem$/.test(m[1]) || m[1] === 'BinTreeItem') continue; const nm = /<Name>([^<]*)<\/Name>/.exec(m[2]); if (nm && /<Data ObjectRef=/.test(m[2])) { const n = dec(nm[1]); if (n && !seen[n]) { seen[n] = 1; out.push(n); } } }
-      return out.sort(function (a, b) { return a.localeCompare(b, 'pt'); });
-    } catch (e) { FC.log('presets', e.message); return []; }
-  }
-
   // ---------- fontes instaladas ----------
   function reg(key) { return new Promise(function (ok) { let o = ''; try { const p = cp.spawn('reg.exe', ['query', key], { windowsHide: true }); p.stdout.on('data', function (d) { o += d.toString('latin1'); }); p.on('error', function () { ok(''); }); p.on('close', function () { ok(o); }); } catch (e) { ok(''); } }); }
   function parseFonts(txt) {
-    const out = []; txt.split(/\r?\n/).forEach(function (l) { const m = /^\s{2,}(.+?)\s+REG_SZ\s+(.+)$/.exec(l); if (!m || !/\.(ttf|otf|ttc)\s*$/i.test(m[2])) return; m[1].replace(/\s*\((TrueType|OpenType|All res)\)\s*$/i, '').split(' & ').forEach(function (n) { n = n.trim(); if (n) out.push(n); }); }); return out;
+    const out = []; txt.split(/\r?\n/).forEach(function (l) { const m = /^\s{2,}(.+?)\s+REG_SZ\s+(.+)$/.exec(l); if (!m || !/\.(ttf|otf|ttc)\s*$/i.test(m[2])) return; m[1].replace(/\s*\((TrueType|OpenType|All res)\)\s*$/i, '').split(' & ').forEach(function (n, i) { n = n.trim(); if (n) { out.push(n); if (!files[n]) files[n] = [m[2].trim(), i]; } }); }); return out;
+  }
+  // nome interno da fonte (o que o Premiere usa), lido do proprio arquivo
+  function inner(file, nth) {
+    const fd = fs.openSync(file, 'r'), rd = function (o, n) { const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, o); return b; };
+    try {
+      let at = 0; const h = rd(0, 12); if (h.toString('latin1', 0, 4) === 'ttcf') at = rd(12 + 4 * Math.min(nth, h.readUInt32BE(8) - 1), 4).readUInt32BE(0);
+      const n = rd(at + 4, 2).readUInt16BE(0), T = rd(at + 12, n * 16); for (let i = 0; i < n; i++) if (T.toString('latin1', i * 16, i * 16 + 4) === 'name') {
+        const N = rd(T.readUInt32BE(i * 16 + 8), T.readUInt32BE(i * 16 + 12)), so = N.readUInt16BE(4); let alt = ''; for (let k = 0; k < N.readUInt16BE(2); k++) { const r = 6 + k * 12, len = N.readUInt16BE(r + 8), o = so + N.readUInt16BE(r + 10); if (N.readUInt16BE(r + 6) !== 6) continue; const raw = N.slice(o, o + len); if (N.readUInt16BE(r) === 1) alt = raw.toString('latin1'); else return Buffer.from(raw).swap16().toString('utf16le'); } return alt;
+      } return '';
+    } finally { fs.closeSync(fd); }
+  }
+  const files = {}; // nome que aparece -> [arquivo, posicao]
+  async function psName(name) {
+    if (!files[name]) await fonts(); const f = files[name]; if (!f) return ''; if (f[2]) return f[2];
+    try { const p = [f[0], path.join(proc.env.WINDIR || 'C:\\Windows', 'Fonts', f[0])].find(function (x) { return path.isAbsolute(x) && fs.existsSync(x); }); f[2] = p ? inner(p, f[1]) : ''; } catch (e) { FC.log('fonte', name, e.message); } return f[2] || '';
   }
   async function fonts() {
     const K = '\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts', a = await Promise.all([reg('HKLM' + K), reg('HKCU' + K)]);
@@ -73,5 +86,5 @@
     st.textContent = '@font-face{font-family:"' + id + '";src:local("' + q + '"),local("' + q.replace(/\s+/g, '') + '")' + (/ /.test(q) ? ',local("' + q.replace(/ (?=[^ ]*$)/, '-').replace(/ /g, '') + '")' : '') + '}'; document.head.appendChild(st);
     return (made[name] = '"' + id + '","' + q + '","Segoe UI",sans-serif');
   }
-  FC.library = { templates: templates, thumb: thumb, presets: presets, fonts: fonts, parseFonts: parseFonts, face: face, unzip: unzip };
+  FC.library = { templates: templates, thumb: thumb, kit: kit, need: need, psName: psName, inner: inner, fonts: fonts, parseFonts: parseFonts, face: face, unzip: unzip };
 })();
