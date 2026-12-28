@@ -8,6 +8,10 @@ Plugin de Premiere Pro que transforma a fala do seu vídeo em legenda, com o seu
 
 Fica em **Janela › Extensões › ForeverCaption**. Não tem programa separado para deixar aberto.
 
-Em construção: ainda não há versão para baixar.
+## Baixar
+
+Pegue o **ForeverCaption-Setup** na [última versão](https://github.com/DaviGerhardt/ForeverCaption/releases/latest) e dê dois cliques, com o Premiere fechado. Precisa do Windows e do Premiere Pro 2022 ou mais novo. No primeiro uso ele baixa o reconhecimento de fala (547 MB), uma vez só.
+
+As legendas são rápidas de corrigir, mas não saem 100% certas: dê uma olhada na aba Falas antes de aplicar.
 
 O reconhecimento de fala usa o [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT).
