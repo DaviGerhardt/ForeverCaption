@@ -1,4 +1,4 @@
 {
-  "version": "0.1.17",
-  "notes": "Grito e Deboche agora entram com um clique na legenda selecionada. Opção de tirar os acentos. Quem fala em cada faixa só aparece quando o trecho tem mais de uma faixa."
+  "version": "0.1.18",
+  "notes": "Painel mais limpo: a lista de faixas saiu dos Ajustes, e as chaves de texto ficam todas juntas lá. Mais de uma pessoa na mesma faixa? Troque quem falou numa fala e ele separa as vozes."
 }

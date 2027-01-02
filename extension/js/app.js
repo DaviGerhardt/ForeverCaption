@@ -13,7 +13,16 @@
   const tracks = function () { return Object.keys(C.tracks).filter(function (k) { return C.tracks[k].ask !== 1; }).sort(function (a, b) { return a.slice(1) - b.slice(1); }); };
   const who = function (id) { return FC.person(id); };
   // on da faixa: 0 ignorar, 1 uma pessoa, 2 quem usa o plugin, 3 varias pessoas
-  const people = function () { return (C.folks.EU && (tracks().some(function (id) { return C.tracks[id].on > 1; }) || P.falas.some(function (f) { return f.w === 'EU'; })) ? ['EU'] : []).concat(tracks().filter(function (id) { return C.tracks[id].on === 1 || P.falas.some(function (f) { return f.w === id; }); }), Object.keys(C.folks).filter(function (k) { return k !== 'EU'; })); };
+  // So quem importa agora: quem esta nas falas, as faixas do trecho marcado e as pessoas que ele conhece. Faixa usada um dia nao conta
+  const people = function () {
+    const on = {}, A = tracks(), some = P.falas.length; P.falas.forEach(function (f) { on[f.w] = 1; }); U.now.forEach(function (id) { if (C.tracks[id] && C.tracks[id].on === 1) on[id] = 1; });
+    const L = (C.folks.EU && (on.EU || A.some(function (id) { return C.tracks[id].on > 1; })) ? ['EU'] : []).concat(A.filter(function (id) { return on[id] || (!some && C.tracks[id].on === 1 && !plainName(id)); }), Object.keys(C.folks).filter(function (k) { return k !== 'EU' && (on[k] || !C.folks[k].off); }));
+    return L.length ? L : A.filter(function (id) { return C.tracks[id].on; }).slice(0, 1);
+  };
+  const plainName = function (id) { return id[0] === 'A' && /^Faixa \d+$/.test(who(id).n); };
+  // uma pessoa so, sem nome: "Faixa 3" nao diz nada a ninguem
+  const solo = function (id) { return plainName(id) && !P.falas.some(function (f) { return f.w !== id; }) && !(U.now.length > 1); };
+  const call = function (id) { return solo(id) ? 'Falante' : who(id).n; };
   let fid = 0; const newId = function () { return Date.now().toString(36) + (fid++).toString(36); };
 
   // ---------- pecas ----------
@@ -40,12 +49,7 @@
     if (U.tab || U.job || looking || !FC.timeline.ready || Date.now() - peekAt < 800) return; peekAt = Date.now(); let L; try { L = await FC.timeline.peek(); } catch (e) { return; }
     const b = $('now'); if (!b || L.join() === U.now.join() || b.contains(document.activeElement) || lst) return; U.now = L; b.innerHTML = nowBox();
   }
-  // nos Ajustes: todas as faixas ja usadas e as vozes que ele aprendeu
-  function voices() {
-    const L = tracks(), F = Object.keys(C.folks).filter(function (k) { return k !== 'EU'; });
-    return (L.length ? '<div><h2>Faixas</h2>' + L.map(function (id) { return trk(id); }).join('') + '<p class="note">Tem mais de uma pessoa na mesma faixa, como no Discord? Escolha “Várias pessoas”.</p></div>' : '') +
-      (F.length ? '<div><h2>Vozes que ele conhece</h2>' + F.map(function (id) { const p = who(id); return '<div class="trk vz"><u style="background:' + C.styles[id].color + '"></u><input data-n="' + id + '" value="' + esc(p.n) + '" maxlength="24" aria-label="Nome da pessoa"><button class="ic" data-a="bye:' + id + '" title="Esquecer essa voz" aria-label="Esquecer ' + esc(who(id).n) + '">×</button></div>'; }).join('') + '<p class="note">Saiu a mesma pessoa duas vezes? Dê o mesmo nome às duas e ele junta.</p></div>' : '');
-  }
+  const voices = function () { return FC.voice.print('EU') || Object.keys(C.folks).some(function (k) { return k !== 'EU' && !C.folks[k].off; }); };
   function v0() {
     const d = U.last;
     return getCard() + '<div>' + goBtn() + (d || U.job ? '' : '<p class="note">Selecione um clipe ou marque I e O na timeline.</p>') + (FC.timeline.ready ? '<div style="margin-top:8px">' + sw('flip:direct', C.direct, 'Aplicar direto', 'A legenda já entra na timeline com o seu template') + '</div>' : '') + '</div>' +
@@ -60,7 +64,7 @@
   const line = function (f) { const o = opts(); return shown(f).map(function (w) { const t = T.show(w.t, o); return !t ? '' : '<span class="w' + (T.doubt(w) ? ' dv' : '') + '" data-at="' + w.a.toFixed(2) + '">' + esc(t) + '</span>'; }).filter(Boolean).join(' ') || '<span style="color:var(--faint)">só muletas</span>'; };
   // estilos rapidos usados na fala: pode ser um na fala toda, ou so numa legenda dela
   const qs = function (f) { const S = []; f.ws.forEach(function (w) { let q = T.q(f, w); if (!C.styles[q]) q = ''; if (S.indexOf(q) < 0) S.push(q); }); return S; };
-  const headOf = function (f) { const q = qs(f).filter(Boolean).map(function (k) { return C.styles[k].n; }).join(', '); return '<div><b style="color:' + C.styles[f.w].tom + '">' + esc(who(f.w).n) + (f.wd ? ' ?' : '') + '</b>' + tc(f.a) + (q ? '<s>' + esc(q) + '</s>' : '') + '</div><p>' + line(f) + '</p>'; };
+  const headOf = function (f) { const q = qs(f).filter(Boolean).map(function (k) { return C.styles[k].n; }).join(', '); return '<div>' + (solo(f.w) ? '' : '<b style="color:' + C.styles[f.w].tom + '">' + esc(who(f.w).n) + (f.wd ? ' ?' : '') + '</b>') + tc(f.a) + (q ? '<s>' + esc(q) + '</s>' : '') + '</div><p>' + line(f) + '</p>'; };
   const PLAIN = function () { return { cas: C.cas, punc: C.punc, cens: 0 }; }, shownText = function (f) { return f.ws.map(function (w) { return T.show(w.t, PLAIN()) || w.t; }).join(' '); };
   const opt = function (v, t, on) { return '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>'; };
   const DOTS = '<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="3.500" cy="9" r="1.700"/><circle cx="9" cy="9" r="1.700"/><circle cx="14.500" cy="9" r="1.700"/></svg>';
@@ -69,14 +73,14 @@
     const k = f.ws.findIndex(T.doubt), w = f.ws[k], b = w && T.show(T.bare(w.t), PLAIN()), pp = people().concat(people().indexOf(f.w) < 0 ? [f.w] : []), fk = C.folks[f.w], new1 = f.w[0] === 'P' && fk && fk.auto;
     return '<textarea data-t="' + f.id + '" rows="1" aria-label="Texto da fala" spellcheck="false">' + esc(shownText(f)) + '</textarea>' +
       (T.lost(f) ? '<div class="ask"><span>Não entendi bem. Ouça e confira.</span><button class="btn p" data-a="play:' + f.id + '">Ouvir</button><button class="btn" data-a="okf:' + f.id + '">Está certo</button></div>' : w ? '<div class="ask"><span>' + (w.s ? '“' + esc(b) + '” ou “' + esc(w.s) + '”?' : '“' + esc(b) + '” está certo?') + '</span>' + (w.s ? '<button class="btn" data-a="okw:' + f.id + ':' + k + '">' + esc(b) + '</button><button class="btn p" data-a="fix:' + f.id + ':' + k + '">' + esc(w.s) + '</button>' : '<button class="btn" data-a="okw:' + f.id + ':' + k + '">Sim</button>') + '</div>' : '') +
-      '<div class="two"><label><span>' + (f.wd ? 'Quem falou? Confira' : 'Quem falou') + '</span><select data-who="' + f.id + '" class="' + (f.wd ? 'warn' : '') + '">' + pp.map(function (id) { return opt(id, who(id).n, f.w === id); }).join('') + opt('+', 'Outra pessoa') + '</select></label>' + (U.job ? '' : '<button class="ic" data-a="more:' + f.id + '" title="Mais opções" aria-label="Mais opções">' + DOTS + '</button>') + '</div><div class="qs" role="group" aria-label="Estilo da fala">' + [''].concat(FC.quick()).map(function (q) { const S = qs(f), on = S.length === 1 && S[0] === q; return '<button class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-a="q:' + f.id + ':' + q + '">' + (q ? '<u style="background:' + C.styles[q].color + '"></u>' + esc(C.styles[q].n) : 'Normal') + '</button>'; }).join('') + '</div>' +
+      '<div class="two"><label><span>' + (f.wd ? 'Quem falou? Confira' : 'Quem falou') + '</span><select data-who="' + f.id + '" class="' + (f.wd ? 'warn' : '') + '">' + pp.map(function (id) { return opt(id, call(id), f.w === id); }).join('') + opt('+', 'Outra pessoa') + '</select></label>' + (U.job ? '' : '<button class="ic" data-a="more:' + f.id + '" title="Mais opções" aria-label="Mais opções">' + DOTS + '</button>') + '</div><div class="qs" role="group" aria-label="Estilo da fala">' + [''].concat(FC.quick()).map(function (q) { const S = qs(f), on = S.length === 1 && S[0] === q; return '<button class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-a="q:' + f.id + ':' + q + '">' + (q ? '<u style="background:' + C.styles[q].color + '"></u>' + esc(C.styles[q].n) : 'Normal') + '</button>'; }).join('') + '</div>' +
       (new1 ? '<input class="name" data-n="' + f.w + '" value="" maxlength="24" aria-label="Nome de quem falou" placeholder="Nome dessa pessoa">' : '');
   }
   const grow = function (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
   const fill = function (e, f) { e.querySelector('.fi').innerHTML = inside(f); grow(e.querySelector('textarea')); };
   function v1() {
     if (!P.falas.length) return '<div class="empty"><p>' + (U.job ? 'As falas vão aparecendo aqui.' : 'As falas aparecem aqui depois de transcrever.') + '</p>' + (U.job ? '' : '<button class="btn p" data-a="tab:0">Ir para Transcrever</button>') + '</div>';
-    return sw('mul', C.mul, 'Tirar muletas', '“é...”, “hum” e repetições') + '<p class="note" id="dbt" hidden><span class="dvx">Sublinhado</span>: não ouvi bem. Clique na frase para conferir.</p><div id="list"></div>';
+    return '<p class="note" id="dbt" hidden><span class="dvx">Sublinhado</span>: não ouvi bem. Clique na frase para conferir.</p><div id="list"></div>';
   }
   // atualiza a lista sem redesenhar o que ja esta la (a fala aberta continua aberta)
   function list(fresh) {
@@ -108,8 +112,8 @@
   // ---------- Estilo ----------
   const TEXT = { qgrito: 'Aaaaaah!', qdeboche: 'Foi estratégia.' };
   const styles = function () { const L = people(); L.forEach(who); return L; };
-  function cur() { if (!C.styles[U.sty] || (U.sty[0] === 'A' && !C.tracks[U.sty])) U.sty = styles()[0] || FC.quick()[0] || ''; if (!U.sty) { C.styles.qnovo = FC.style('Estilo 1'); U.sty = 'qnovo'; } return C.styles[U.sty]; }
-  const chip = function (k) { const s = C.styles[k]; return '<button class="chip ' + (U.sty === k ? 'on' : '') + '" data-a="sty:' + k + '"><u style="background:' + s.color + '"></u>' + esc(k[0] === 'q' ? s.n : who(k).n) + '</button>'; };
+  function cur() { if (!C.styles[U.sty] || (U.sty[0] !== 'q' && styles().indexOf(U.sty) < 0)) U.sty = styles()[0] || FC.quick()[0] || ''; if (!U.sty) { C.styles.qnovo = FC.style('Estilo 1'); U.sty = 'qnovo'; } return C.styles[U.sty]; }
+  const chip = function (k) { const s = C.styles[k]; return '<button class="chip ' + (U.sty === k ? 'on' : '') + '" data-a="sty:' + k + '"><u style="background:' + s.color + '"></u>' + esc(k[0] === 'q' ? s.n : call(k)) + '</button>'; };
   // dois botoes: o nome poe o estilo nas legendas selecionadas, o lapis abre para editar
   const PEN = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l.700-3L10.500 3.200a1.400 1.400 0 0 1 2 0l.300.300a1.400 1.400 0 0 1 0 2L6 12.300z"/></svg>';
   const quick = function (k) { const s = C.styles[k]; return '<span class="chip qk' + (U.sty === k ? ' on' : '') + '"><button data-a="use:' + k + '" title="Usar nas legendas selecionadas"><u style="background:' + s.color + '"></u><span>' + esc(s.n) + '</span></button><button data-a="sty:' + k + '" title="Editar" aria-label="Editar ' + esc(s.n) + '">' + PEN + '</button></span>'; };
@@ -178,7 +182,7 @@
     if (!cls) body.querySelectorAll('.fx,.done,.get').forEach(function (e) { e.style.animation = 'none'; });
     if (U.tab === 1) list(!!cls); if (U.tab === 2) tplView(); if (y) body.querySelector('.view').scrollTop = y; pin();
   }
-  function foot() { return U.put ? '<div class="foot"><button class="btn" data-a="noput" id="putb">' + putText() + '</button></div>' : FC.timeline.ready && !U.job && P.falas.length && U.tab ? '<div class="foot"><button class="btn p" data-a="apply">Aplicar na timeline</button></div>' : ''; }
+  function foot() { return U.put ? '<div class="foot"><button class="btn" data-a="noput" id="putb">' + putText() + '</button></div>' : U.job && U.job.voz && U.tab ? '<div class="foot"><button class="btn" data-a="cancel">Separando as vozes · Cancelar</button></div>' : FC.timeline.ready && !U.job && P.falas.length && U.tab ? '<div class="foot"><button class="btn p" data-a="apply">Aplicar na timeline</button></div>' : ''; }
   function putText() { return U.put.quick ? 'Trocando o estilo' : U.put.n ? 'Aplicando ' + U.put.n + ' de ' + U.put.of + ' · Cancelar' : 'Preparando as legendas'; }
   function go(i) { if (i === U.tab) return; const d = i > U.tab ? 'vl' : 'vr'; U.tab = i; U.open = -1; $('tabs').style.setProperty('--i', i); Array.from($('tabs').children).forEach(function (b, j) { b.classList.toggle('on', i === j); }); draw(d); }
   let tt = 0; function toast(m, act, fn) { const s = $('toast').firstChild; s.textContent = m; if (act) { const b = document.createElement('button'); b.textContent = act; b.addEventListener('click', function () { $('toast').classList.remove('on'); fn(); }); s.appendChild(b); } $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { $('toast').classList.remove('on'); }, act ? 6000 : 2400); }
@@ -263,6 +267,20 @@
     }
     FC.saveConfig(); return F;
   }
+  const asked = {}; // faixas em que a pessoa preferiu trocar so a fala
+  function alone(id) { const k = 'P' + newId(); who(k); A.who(id, k); FC.saveConfig(); const i = node(id) && node(id).querySelector('input.name'); if (i) { i.focus(); i.select(); } }
+  // separa as vozes de uma faixa ja transcrita: ouve so o som de novo, o texto fica
+  async function apart(c) {
+    if (U.job) return; const of = function (f) { return f.c || f.w; }, mine = P.falas.filter(function (f) { return of(f) === c; }); if (!mine.length) return;
+    snap(); const old = back, was = C.tracks[c].on, me = U.job = { stop: false, h: null, wait: false, voz: true }, halt = function () { if (me.stop) throw new Error('cancelado'); }; U.sel = ''; draw(); let bad = '';
+    try {
+      const s = await FC.timeline.scan([Math.max(0, mine[0].a - 1), Math.max.apply(null, mine.map(function (f) { return f.b; })) + 1]), t = s.tracks.filter(function (x) { return x.id === c; }); if (!t.length) throw new Error('não achei mais o som dessa faixa na timeline'); halt();
+      const cap = await FC.timeline.capture({ from: s.from, to: s.to, tracks: t }, halt), ears = {}; ears[c] = FC.voice.ear(cap.tracks[0]); halt();
+      P.falas.forEach(function (f) { f.tr = of(f); }); const F = await split(P.falas, cap.tracks, ears, !P.falas.some(function (f) { return f.w === 'EU' && f.tr !== c; }), halt); F.forEach(function (f) { f.c = f.tr; delete f.tr; });
+      C.tracks[c].on = 3; delete C.tracks[c].ask; FC.saveConfig(); P.falas = F;
+    } catch (e) { bad = why(e); C.tracks[c].on = was; if (P.name === old.file) P.falas = old.falas; back = null; }
+    U.job = null; draw(); if (!bad) { const n = Object.keys(P.falas.reduce(function (o, f) { if (f.c === c) o[f.w] = 1; return o; }, {})).length; toast(n > 1 ? n + ' vozes separadas' : 'Só ouvi uma voz nessa faixa', 'Desfazer', undo); } else if (bad === 'cancelado') toast('Separação cancelada'); else { FC.log('separar vozes', bad); notice('Não deu para separar as vozes', big(bad) + '. Nada mudou nas falas.'); }
+  }
   function drop(k) { delete C.folks[k]; delete C.styles[k]; FC.voice.forget(k); }
   // a faixa "Sou eu" ensina a voz da pessoa. Se de repente nao parece a voz dela, avisa: as faixas podem ter trocado
   async function known(id, by, ears) {
@@ -274,7 +292,7 @@
       yes = null; ask('Essa faixa é mesmo a sua?', 'A voz da ' + id + ' não parece a sua. Pode ser que as faixas desse vídeo estejam em outra ordem.', 'Conferir as faixas', function () { if (shot) names(); });
     } catch (e) { FC.log('voz de quem usa', why(e)); }
   }
-  function together(a, b) { P.falas.forEach(function (f) { if (f.w === a) f.w = b; }); FC.voice.merge(a, b); delete C.folks[a]; delete C.styles[a]; if (U.sty === a) U.sty = b; FC.saveConfig(); P.save(); draw(); if (over.querySelector('.sheet')) cfg(true); toast('Juntei as duas em “' + who(b).n + '”'); }
+  function together(a, b) { P.falas.forEach(function (f) { if (f.w === a) f.w = b; }); FC.voice.merge(a, b); delete C.folks[b].off; delete C.folks[a]; delete C.styles[a]; if (U.sty === a) U.sty = b; FC.saveConfig(); P.save(); draw(); if (over.querySelector('.sheet')) cfg(true); toast('Juntei as duas em “' + who(b).n + '”'); }
   function prog() { const f = body.querySelector('.go .fill'); if (f) { f.style.transform = 'scaleX(' + U.pct + ')'; $('gon').textContent = goText(); } }
 
   // ---------- por na timeline ----------
@@ -377,10 +395,9 @@
     const y = quiet && over.querySelector('.view') ? over.querySelector('.view').scrollTop : 0;
     over.innerHTML = '<div class="sheet"><header><h2>Ajustes</h2><button class="ic" data-a="close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg></button></header><div class="view">' +
       '<div><h2>Transcrição no seu PC</h2>' + seg('model', [['preciso', 'Preciso'], ['leve', 'Leve']]) + '<p class="note">' + (C.model === 'leve' ? 'Para PC fraco. Erra mais nas gírias.' : 'O que mais acerta. Recomendado.') + ' <span id="mot">' + esc(motor()) + '</span></p>' + (getCard() ? '<div style="margin-top:10px">' + getCard() + '</div>' : '') + '<div style="height:8px"></div>' + sw('keep', C.keep, 'Deixar pronto ao abrir', 'Sai da memória depois de 5 minutos parado') + '</div>' +
-      '<div><h2>Texto</h2>' + sw('flip:punc', C.punc, 'Mostrar pontuação') + sw('flip:acc', C.acc, 'Tirar acentos', '“você não” vira “voce nao”') + sw('flip:cens', C.cens, 'Censurar palavrão', 'c******') + '</div>' +
-      voices() +
+      '<div><h2>Texto</h2>' + sw('flip:mul', C.mul, 'Tirar muletas', '“é...”, “hum” e repetições') + sw('flip:punc', C.punc, 'Mostrar pontuação') + sw('flip:acc', C.acc, 'Tirar acentos', '“você não” vira “voce nao”') + sw('flip:cens', C.cens, 'Censurar palavrão', 'c******') + '</div>' +
       '<div><h2>Glossário</h2>' + '<p class="note" style="margin:0 2px 10px">Gírias, inglês e termos de jogo ele já conhece. Aqui entram os seus: apelidos, nomes e piadas internas.</p><div class="r" style="margin:0 0 10px">' + G.words.map(function (g, i) { return '<button class="chip" data-a="gd:' + i + '" aria-label="Tirar ' + esc(g) + '">' + esc(g) + ' ×</button>'; }).join('') + '</div><form id="gf" class="r" style="flex-wrap:nowrap"><input id="gi" class="name" style="font-weight:400" maxlength="40" placeholder="Nova palavra ou gíria" aria-label="Nova palavra" autocomplete="off" spellcheck="false"><button class="btn">Guardar</button></form></div>' +
-      '<div class="about"><svg width="34" height="34" aria-hidden="true"><use href="#logo"/></svg><div><b>ForeverCaption</b><small>by revmpt · versão ' + esc(FC.version) + '</small></div></div><div style="margin-top:-8px"><button class="btn" data-a="help:uso" style="width:100%;margin-bottom:8px">Como usar</button><button class="btn" data-a="upd" style="width:100%">Procurar atualizações</button><p class="note" id="updm" role="status">' + esc(updMsg) + '</p><button class="btn" data-a="copylog" style="width:100%;margin-top:8px">Copiar registro de erros</button></div></div></div>';
+      '<div class="about"><svg width="34" height="34" aria-hidden="true"><use href="#logo"/></svg><div><b>ForeverCaption</b><small>by revmpt · versão ' + esc(FC.version) + '</small></div></div><div style="margin-top:-8px"><button class="btn" data-a="help:uso" style="width:100%;margin-bottom:8px">Como usar</button><button class="btn" data-a="upd" style="width:100%">Procurar atualizações</button><p class="note" id="updm" role="status">' + esc(updMsg) + '</p>' + (voices() ? '<button class="btn" data-a="bye" style="width:100%;margin-top:8px">Esquecer vozes</button>' : '') + '<button class="btn" data-a="copylog" style="width:100%;margin-top:8px">Copiar registro de erros</button></div></div></div>';
     if (quiet) { over.firstChild.style.animation = 'none'; over.querySelectorAll('.get').forEach(function (e) { e.style.animation = 'none'; }); over.querySelector('.view').scrollTop = y; }
   }
 
@@ -392,7 +409,7 @@
     run: run, named: function () { FC.timeline.hush(); shot.tracks.forEach(function (t) { const k = C.tracks[t.id]; if (shot.tracks.length > 1) delete k.ask; t.clips.forEach(function (c) { if (c.guess) (k.snd = k.snd || {})[c.n] = c.st; }); }); FC.saveConfig(); vanish(over); start(shot); },
     ear: function (id, b) { const was = b.dataset.on; over.querySelectorAll('[data-a^=ear]').forEach(function (x) { delete x.dataset.on; x.innerHTML = PLAY; }); FC.timeline.hush(); if (was) return; b.dataset.on = 1; b.innerHTML = STOP; const off = function () { delete b.dataset.on; b.innerHTML = PLAY; }; FC.timeline.listen(shot, id, off).catch(function (e) { off(); toast(big(why(e))); }); },
     cancel: function () { if (U.job) { U.job.stop = true; if (U.job.h) U.job.h.stop(); } }, dl: getModel, nodl: E.stopDownload, upd: function () { check(true); },
-    flip: function (k, b) { press(k, b); }, mul: function (b) { press('mul', b); list(); }, keep: function (b) { press('keep', b); if (C.keep) preheat(); },
+    flip: function (k, b) { press(k, b); }, keep: function (b) { press('keep', b); if (C.keep) preheat(); },
     seg: function (k, v, b) { const x = k === 'model' ? v : +v; if (C[k] === x) return; if (k === 'model' && (U.dl || U.job)) { toast(U.dl ? 'Espere o download terminar' : 'Espere a transcrição terminar'); return; } C[k] = x; FC.saveConfig(); const g = b.parentNode; g.style.setProperty('--i', Array.from(g.children).indexOf(b)); Array.from(g.children).forEach(function (y) { y.classList.toggle('on', y === b); }); if (k === 'model') { U.err = ''; E.stop(); preheat(); setTimeout(function () { if (over.querySelector('.sheet')) cfg(true); }, 420); } },
     play: function (id) { // de novo no mesmo = parar
       const f = byId(id), on = U.play === id; FC.timeline.halt(); if (on || !f) return; U.play = id; playing();
@@ -413,8 +430,14 @@
     okf: function (id) { byId(id).ws.forEach(function (w) { w.ok = 1; delete w.s; }); P.save(); refresh(id); },
     okw: function (id, k) { const w = byId(id).ws[k]; w.ok = 1; delete w.s; P.save(); refresh(id); },
     who: function (id, w) { const f = byId(id), was = f.w; if (was === w && !f.wd) return; f.w = w; f.wm = 1; delete f.wd; if (heard[id] && w[0] !== 'A' && f.b - f.a >= 0.8) FC.voice.learn(w, heard[id]); P.save(); refresh(id); },
-    newp: function (id) { const k = 'P' + newId(); who(k); A.who(id, k); FC.saveConfig(); const i = node(id).querySelector('input.name'); if (i) { i.focus(); i.select(); } },
-    bye: function (k) { if (U.job) { toast('Espere a transcrição terminar'); return; } const n = who(k).n; if (P.falas.some(function (f) { return f.w === k; })) { toast('“' + n + '” ainda tem falas na lista'); return; } ask('Esquecer essa voz?', 'Ele não vai mais reconhecer “' + n + '” nos próximos vídeos.', 'Esquecer', function () { drop(k); FC.saveConfig(); draw(); cfg(true); }); },
+    newp: function (id) {
+      const f = byId(id), c = f.c || (f.w[0] === 'A' ? f.w : ''), t = C.tracks[c]; refresh(id); if (U.job || !t || t.on === 3 || asked[c]) { if (!U.job) alone(id); return; }
+      yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true"><b>Separar as vozes dessa faixa?</b><p>Se tem mais de uma pessoa falando nela, ele reconhece cada uma pela voz. Da próxima vez já separa sozinho.</p><div class="r"><button class="btn p" data-a="parts:' + c + '">Separar</button><button class="btn" data-a="one:' + id + ':' + c + '">Só nesta fala</button></div></div></div>'; over.querySelector('button').focus();
+    },
+    bye: function () { if (U.job) { toast('Espere a transcrição terminar'); return; } ask('Esquecer as vozes?', 'Ele deixa de reconhecer quem já ouviu, você também, e aprende de novo nos próximos vídeos. As falas prontas não mudam.', 'Esquecer', function () {
+      FC.voice.forget('EU'); Object.keys(C.folks).forEach(function (k) { FC.voice.forget(k); if (k !== 'EU') C.folks[k].off = 1; }); // nome e estilo ficam guardados: falas de outro projeto podem usar
+      Object.keys(C.tracks).forEach(function (k) { if (C.tracks[k].on === 3) C.tracks[k].on = 1; }); FC.saveConfig(); draw(); cfg(true); toast('Vozes esquecidas'); }); },
+    parts: function (c) { vanish(over); yes = null; apart(c); }, one: function (id, c) { asked[c] = 1; vanish(over); yes = null; alone(id); },
     split: function (id, at) { const i = P.falas.findIndex(function (f) { return f.id === id; }), r = T.split(P.falas[i], +at || 0); if (r.length < 2) { toast('Só tem uma palavra'); return; } snap(); r[1].id = newId(); P.falas.splice(i, 1, r[0], r[1]); P.save(); refresh(id); toast('Fala dividida', 'Desfazer', undo); },
     join: function (id) { const i = P.falas.findIndex(function (f) { return f.id === id; }); if (!P.falas[i + 1]) return; snap(); P.falas.splice(i, 2, T.join(P.falas[i], P.falas[i + 1])); P.save(); refresh(id); toast('Falas juntas', 'Desfazer', undo); },
     del: function (id) { snap(); const e = node(id); P.falas = P.falas.filter(function (f) { return f.id !== id; }); U.sel = ''; e.classList.add('gone'); setTimeout(function () { if (P.falas.length) list(); else draw(); }, 200); toast('Fala tirada', 'Desfazer', undo); },
