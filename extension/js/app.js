@@ -2,7 +2,7 @@
 // A tela: Transcrever, Falas, Estilo, Ajustes e atualizacao.
 (function () {
   'use strict';
-  const FC = window.FC, T = window.FC_TEXT, E = FC.engine, C = FC.config, P = FC.project, FX = FC.FX, G = FC.gloss;
+  const FC = window.FC, T = window.FC_TEXT, E = FC.engine, C = FC.config, P = FC.project, FX = FC.FX, G = FC.gloss, S = window.FC_SCENE;
   const $ = function (i) { return document.getElementById(i); }, body = $('body'), over = $('over');
   const esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
   const U = { now: [], tab: 0, sel: '', sty: C.quick || '', job: null, pct: 0, last: null, dl: null, err: '', open: -1, tpls: null, fonts: null };
@@ -12,7 +12,7 @@
   // estilo rapido aceso na aba Estilo: as legendas ja entram na timeline com ele
   const active = function () { return C.styles[C.quick] ? C.quick : ''; };
   const hasQ = function (k) { return !!C.styles[k]; };
-  const opts = function () { return { words: C.words, cas: C.cas, punc: C.punc, cens: C.cens, mul: C.mul, acc: C.acc, q: active(), has: hasQ }; };
+  const opts = function () { return { words: C.words, cas: C.cas, punc: C.punc, cens: C.cens, mul: C.mul, acc: C.acc, q: active(), has: hasQ, look: function (q) { return (C.styles[q] || {}).cas; } }; };
   const tracks = function () { return Object.keys(C.tracks).filter(function (k) { return C.tracks[k].ask !== 1; }).sort(function (a, b) { return a.slice(1) - b.slice(1); }); };
   const who = function (id) { return FC.person(id); };
   // on da faixa: 0 ignorar, 1 uma pessoa, 2 quem usa o plugin, 3 varias pessoas
@@ -125,7 +125,7 @@
   document.addEventListener('wheel', function (e) { const q = e.target.closest && e.target.closest('.qs'); if (q && q.scrollWidth > q.clientWidth && !e.deltaX) { const x = q.scrollLeft; q.scrollLeft += e.deltaY; if (q.scrollLeft !== x) e.preventDefault(); } }, { passive: false });
   ['click', 'input', 'change'].forEach(function (t) { document.addEventListener(t, function () { if (U.tab === 2) setTimeout(origin, 0); }); });
   const qnote = function () { return active() ? 'Clique de novo para tirar.' : 'Clique em um para ver na prévia. Aceso, ele vale no lugar do seu template.'; };
-  const far = function (s) { return !!tplFor(s); };
+  const far = function (s) { const t = tplFor(s); return !!t && !FC.library.kit(t); }; // nos prontos a previa e a mesma conta do Premiere
   const nameOf = function (L, f) { const t = L.find(function (x) { return x.file === f; }); return t && t.name; };
   const tplName = function (s, L) { return active() ? 'Escolher Graphic Template' : s.tpl ? nameOf(L, s.tpl) || 'Não encontrado' : nameOf(L, C.tpl) ? nameOf(L, C.tpl) + ' (de todos)' : 'Escolher template'; };
   const tplHint = function (L) { if (active()) return 'Você está usando “<span class="qnm">' + esc(C.styles[active()].n) + '</span>”. Escolha um template para usar o seu no lugar.'; const n = L.filter(function (t) { return !t.kit; }).length; return n ? 'Achei ' + n + (n === 1 ? ' Graphic Template' : ' Graphic Templates') + ' no seu Premiere. Salvou outro? Ele aparece aqui sozinho.' : 'Os Graphic Templates que você salvar no Premiere aparecem aqui sozinhos.'; };
@@ -171,7 +171,13 @@
   // o que o template ja traz: a previa e os controles partem dele. Contorno: 100 no controle = 30 de grossura
   const seen = {}; const infoOf = function (f) { if (!f) return {}; if (!seen[f]) { try { seen[f] = window.FC_MOGRT.info(f); } catch (e) { seen[f] = {}; } } return seen[f]; }, tplFor = function (s) { return FC.tplOf(s) || C.tpl; };
   const fontName = function (s) { return s.fontOn ? s.font : 'A do template'; }, strokeOf = function (s, t) { return s.strokeOn || s.stroke ? s.stroke : Math.min(100, Math.round((infoOf(t).stroke || 0) / 0.3)); };
-  const eff = function (s) { const t = tplFor(s), I = infoOf(t); return Object.assign({}, s, { font: s.fontOn ? s.font : I.font || s.font, stroke: strokeOf(s, t), color: isCol(s) ? s.color : I.color || '#ffffff', strokeC: s.strokeC || I.strokeC || '#000000', fx: FC.own(U.sty) ? s.fx : [FC.newFx('pop', 1)] }); };
+  const kitOf = function (t) { return !!FC.library.kit(t); }, POP = { k: 'pop', on: 1, p: [40, 30] };
+  const eff = function (s) { // o estilo como ele sai de verdade: o que a pessoa escolheu por cima do que o template tem
+    const t = tplFor(s), I = infoOf(t), G = I.go || {}, kit = kitOf(t), mine = !!FC.own(U.sty), fx = mine ? s.fx : kit ? [POP] : [], stroke = strokeOf(s, t), base = G.em || 100, e = Object.assign({}, s, { font: s.fontOn ? s.font : I.font || s.font, color: isCol(s) ? s.color : I.color || '#ffffff', strokeC: s.strokeC || I.strokeC || '#000000' });
+    e.kit = kit; e.em = kit ? S.em(s.size) : base * s.size / 46; e.stroke = stroke; e.line = (s.strokeOn || s.stroke ? s.stroke * 0.3 : I.stroke || 0) / 100; e.y = (G.y === undefined ? 0.78 : G.y) - (s.y - 20) * 0.008;
+    e.fx = kit ? fx : fx.filter(function (f) { return f.k !== 'trem'; }); const m = mine && !kit && S.on(fx, 'trem'); e.go = kit || !t ? null : mine ? (m ? { trem: { a: m.p[0] * 0.375 } } : null) : G; if (!t) e.fx = mine ? s.fx : [POP];
+    e.hop = kit ? s.hop || 0 : 0; e.grain = e.go && (e.go.wave || e.go.trem) ? 'letra' : S.grain(e); e.shade = S.shade(kit ? FC.SHADE[s.sh || 'leve'] : I.shadow === undefined ? FC.SHADE.leve : I.shadow, '#000000'); return e;
+  };
   function own(v) { const s = cur(); if (FC.own(U.sty) === v) return; s.own = v; FC.saveConfig(); const g = $('ownb'); if (!g) return; g.style.setProperty('--i', v); Array.from(g.children).forEach(function (b, i) { b.classList.toggle('on', i === v); }); glide(function () { $('ownn').hidden = !!v; $('fxs').hidden = !v; }); if (v) $('fxs').animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 280 }); }
   const GRIP = '<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="2" cy="3" r="1.400"/><circle cx="8" cy="3" r="1.400"/><circle cx="2" cy="8" r="1.400"/><circle cx="8" cy="8" r="1.400"/><circle cx="2" cy="13" r="1.400"/><circle cx="8" cy="13" r="1.400"/></svg>', X = '<svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l8 8M11 3l-8 8"/></svg>';
   // os efeitos do plugin ficam sempre na lista (a chave liga e desliga); so preset adicionado pela pessoa pode sair dela
@@ -219,7 +225,11 @@
   let tt = 0; function toast(m, act, fn) { const s = $('toast').firstChild; s.textContent = m; if (act) { const b = document.createElement('button'); b.textContent = act; b.addEventListener('click', function () { $('toast').classList.remove('on'); fn(); }); s.appendChild(b); } $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { $('toast').classList.remove('on'); }, act ? 6000 : 2400); }
   (function tick(now) { // previa ao vivo
     const e = $('pvc'), b = $('pvb');
-    if (e && !document.hidden) { const s = eff(cur()), W = b.clientWidth * (C.vert ? 1.25 : 0.7 + 0.3 * Math.min(1, b.clientHeight / FULL)); FC.preview.put(e, T.show(TEXT[U.sty] || 'Tem um só.', Object.assign(opts(), { punc: C.punc || /!/.test(TEXT[U.sty] || '') })), s, W, C.vert ? 92 : 118); e.style.bottom = C.vert ? s.y * 0.6 + 22 + '%' : s.y * 0.8 + '%'; e.style.left = e.style.right = C.vert ? '18%' : '4%'; /* no meio da tela, sem encostar nos botoes do TikTok */ FC.preview.move(e, s, Math.max(0, now - born) / 1000 % 2.4, now / 1000); }
+    if (e && !document.hidden) { // quadro de verdade (1920 ou 1080 de largura) reduzido ao tamanho da caixa
+      const s = eff(cur()), I = infoOf(tplFor(s)), V = C.vert, k = b.clientWidth / (V ? 1080 : I.w || 1920), H = b.clientHeight, t = Math.max(0, now - born) / 1000 % 2.4, o = Object.assign(opts(), { punc: C.punc || /!/.test(TEXT[U.sty] || '') }); if (s.cas !== undefined && s.kit) o.cas = s.cas;
+      const W = T.show(TEXT[U.sty] || 'Tem um só.', o).split(' '), R = FC.preview.ruler(s.font), F = S.fit(W, R, s.em, V ? S.room(1080, 1920) : S.room(I.w || 1920, 0), s.kit), y = V ? 0.5 + (s.y - 0.5) * 1080 / 1920 : s.y;
+      FC.preview.put(e, W, F, s, k); e.style.bottom = (1 - y) * H - R.low() * F.em * k + 'px'; FC.preview.move(e, s, t, F);
+    }
     requestAnimationFrame(tick);
   })(0);
 
@@ -338,18 +348,23 @@
   // ---------- por na timeline ----------
   // ou o estilo pronto inteiro, ou o template da pessoa: nunca um em cima do outro
   const tplOf = function (w, k, ok) { if (C.styles[k]) return FC.tplOf(C.styles[k]); const t = (C.styles[w] || {}).tpl || C.tpl || ''; return !ok[t] && active() ? FC.tplOf({ kit: 'Viral' }) : t; }; // fala tirada do pronto por quem nao tem template: Viral simples
-  // nos prontos a legenda comprida encolhe ate caber no quadro
-  let pen = null;
+  // nos prontos, tudo sai da mesma conta da previa: quebra de linha, tamanho, e cada letra ou palavra com o seu movimento
   async function fit(list) {
-    const L = list.filter(function (c) { return FC.library.kit(c.tpl); }); if (!L.length) return; const F = await FC.timeline.frame(); pen = pen || document.createElement('canvas').getContext('2d'); const ready = {};
+    const L = list.filter(function (c) { return c.kit; }); if (!L.length) return; const F = await FC.timeline.frame(), ready = {};
     for (const c of L) {
-      const I = infoOf(c.tpl), name = c.face || I.font, css = '100px ' + FC.library.face(name); if (!ready[name]) { try { await document.fonts.load(css); } catch (e) {} ready[name] = 1; }
-      pen.font = css; const wide = pen.measureText(c.t).width / 100 * I.line * I.h / 1.25 * c.size, room = Math.min(I.w, F[0]) * 0.92; if (wide > room) c.size *= room / wide;
+      const I = infoOf(c.tpl), name = c.face || I.font; if (!ready[name]) { try { await document.fonts.load('100px ' + FC.library.face(name)); } catch (e) {} ready[name] = 1; }
+      const R = FC.preview.ruler(name), W = c.ks.map(function (k) { return k.t; }), f = S.fit(W, R, S.em(c.pt), Math.min(I.w * 0.92, S.room(F[0], F[1])), true); c.em = f.em; c.rows = f.lines.length; c.grain = S.grain(c); c.size = f.em / I.go.em; c.one = Math.min(f.em, Math.min(I.w * 0.92, S.room(F[0], F[1])) / R(c.t)) / I.go.em; /* plano B: numa linha so */
+      if (c.grain !== 'linha' || c.rows > 1) c.parts = S.units(W, f.lines, R, f.em, c.grain);
     }
+    list.forEach(function (c) { c.row = c.up; });
+    L.forEach(function (c) { // fala ao mesmo tempo que outra: sobe o que a de baixo ocupar
+      const I = infoOf(c.tpl); let h = 0; for (let l = 0; l < c.row; l++) h += list.reduce(function (m, o) { return o.row === l && o.a < c.b && o.b > c.a ? Math.max(m, (o.em || c.em) * (o.rows || 1) * 1.15) : m; }, c.em * 1.15);
+      c.y = I.go.y - c.lift - h / I.h; c.mid = c.y - (S.MID + (c.rows - 1) * S.LH / 2) * c.em / I.h; c.lift += h / I.h; c.up = 0;
+    });
   }
   async function build(ok) { // as legendas, com tudo o que cada uma precisa
     const PS = {}; for (const k of Object.keys(C.styles)) { const s = C.styles[k]; if (s.fontOn && !PS[s.font]) PS[s.font] = await FC.library.psName(s.font); }
-    const list = T.captions(P.falas, opts()).map(function (c) { const k = C.styles[c.q] ? c.q : c.w, s = C.styles[k]; return { a: c.a, b: c.b, t: c.t, l: c.l, up: c.l, w: c.w, ws: c.ws, tpl: tplOf(c.w, c.q, ok), face: s.fontOn ? s.font : '', color: isCol(s) ? s.color : '', ks: c.ks, lit: s.lit || '', size: s.size / 46, lift: (s.y - 20) * 0.008, font: s.fontOn ? PS[s.font] : '', stroke: s.strokeOn || s.stroke ? s.stroke * 0.3 : undefined, strokeC: s.strokeC || '', fx: FC.own(k) ? s.fx.filter(function (x) { return FX[x.k]; }).map(function (x) { return { k: x.k, on: x.on, p: x.p }; }) : null }; });
+    const list = T.captions(P.falas, opts()).map(function (c) { const k = C.styles[c.q] ? c.q : c.w, s = C.styles[k]; return { a: c.a, b: c.b, t: c.t, l: c.l, up: c.l, w: c.w, ws: c.ws, tpl: tplOf(c.w, c.q, ok), face: s.fontOn ? s.font : '', color: isCol(s) ? s.color : '', ks: c.ks, lit: s.lit || '', size: s.size / 46, kit: FC.library.kit(tplOf(c.w, c.q, ok)) ? 1 : 0, pt: s.size, hop: FC.library.kit(tplOf(c.w, c.q, ok)) ? s.hop || 0 : 0, shadow: FC.library.kit(tplOf(c.w, c.q, ok)) ? FC.SHADE[s.sh || 'leve'] : null, lift: (s.y - 20) * 0.008, font: s.fontOn ? PS[s.font] : '', stroke: s.strokeOn || s.stroke ? s.stroke * 0.3 : undefined, strokeC: s.strokeC || '', fx: FC.own(k) ? s.fx.filter(function (x) { return FX[x.k]; }).map(function (x) { return { k: x.k, on: x.on, p: x.p }; }) : FC.library.kit(tplOf(c.w, c.q, ok)) ? [POP] : null }; });
     const W = []; list.forEach(function (c) { if (W.indexOf(c.w) < 0) W.push(c.w); }); if (W.length < 6) list.forEach(function (c) { c.l = W.indexOf(c.w); }); // uma faixa para cada pessoa: da para selecionar e pintar todas dela de uma vez
     await fit(list); return list;
   }
@@ -376,7 +391,7 @@
       const base = D ? P.put.base : undefined; P.put = null; if (D) await FC.timeline.drop(D.out); else if (swap) await FC.timeline.remove(from, to);
       const r = D && !D.list.length ? { count: 0, base: base } : await FC.timeline.put(D ? D.list : list, function (x, n) { me.n = n; const b = $('putb'); if (b) b.textContent = putText(); }, function (n) { if (me.stop) { const e = new Error('cancelado'); e.count = n; throw e; } }, base);
       P.put = FC.timeline.mark(list, r.base);
-      toast(r.count + (r.count === 1 ? ' legenda' : ' legendas') + ' em ' + sec((Date.now() - t0) / 1000) + ' segundos', D ? undefined : 'Tirar', function () { off(from, to); });
+      if (r.flat) notice('Entrou, mas sem o movimento da prévia', 'Este Premiere não aceitou a legenda letra por letra, então ela foi inteira, com os efeitos dele. Me mande o registro em Ajustes para eu corrigir.'); else toast(r.count + (r.count === 1 ? ' legenda' : ' legendas') + ' em ' + sec((Date.now() - t0) / 1000) + ' segundos', D ? undefined : 'Tirar', function () { off(from, to); });
     } catch (e) {
       const n = e.count || 0; if (why(e) === 'cancelado') { if (n) toast('Parou com ' + n + ' na timeline', 'Tirar', function () { off(from, to); }); else toast('Cancelado'); }
       else { FC.log('aplicar', why(e)); notice('Não deu para aplicar', big(why(e)) + '.' + (n ? ' ' + n + ' já entraram na timeline.' : ' Nada mudou na sua timeline.')); }

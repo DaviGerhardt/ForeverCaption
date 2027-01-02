@@ -205,7 +205,7 @@
     const out = [];
     falas.forEach((f) => {
       const ws = o.mul ? T.clean(f.ws) : f.ws; let c = [];
-      const push = () => { if (!c.length) return; const k = c.map((w) => ({ t: T.show(w.t, o), a: w.a })).filter((x) => x.t), t = k.map((x) => x.t).join(' '); if (t) out.push({ a: c[0].a, b: c[c.length - 1].b, t, ks: k, w: f.w, q: T.q(f, c[0], o.q, o.has), f: f.id, ws: c }); c = []; };
+      const push = () => { if (!c.length) return; const up = o.look && o.look(T.q(f, c[0], o.q, o.has)), O = up === undefined ? o : Object.assign({}, o, { cas: up }), k = c.map((w) => ({ t: T.show(w.t, O), a: w.a })).filter((x) => x.t), t = k.map((x) => x.t).join(' '); if (t) out.push({ a: c[0].a, b: c[c.length - 1].b, t, ks: k, w: f.w, q: T.q(f, c[0], o.q, o.has), f: f.id, ws: c }); c = []; };
       ws.forEach((w) => {
         const l = c[c.length - 1];
         if (l && (T.q(f, l, o.q, o.has) !== T.q(f, w, o.q, o.has) || c.length >= (o.words > 5 ? 99 : Math.max(1, o.words)) || (o.words <= 5 && (w.a - l.b > 0.32 || (/[.!?…]$/.test(l.t) && w.a - l.b > 0.05))))) push();

@@ -1,4 +1,4 @@
 {
-  "version": "0.1.19",
-  "notes": "Estilos prontos na frente: Viral, Viral alto, Viral gibi, Grito e Deboche. Clique em um, veja na prévia e aplique, sem selecionar nada na timeline. Estilo pronto e o seu Graphic Template nunca se misturam. Tem um tutorial dos Graphic Templates na aba Estilo. As últimas cores usadas ficam na fileira de cores. E várias correções."
+  "version": "0.1.20",
+  "notes": "A legenda dos estilos prontos sai no Premiere com o mesmo tamanho, contorno, sombra e movimento da prévia. O Grito treme letra por letra. Viral, Viral alto e Viral gibi refeitos com base nas legendas mais usadas em vídeos curtos. Legenda comprida quebra em duas linhas. A prévia dos seus Graphic Templates ficou mais fiel."
 }

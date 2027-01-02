@@ -57,6 +57,10 @@
       const I = Object.keys(W).map(Number); if (!I.length) return; const v = t - b.readInt32LE(t), n = b.readUInt16LE(v), size = Math.max(n, 6 + Math.max.apply(null, I) * 2); if (v < 0 || v + n > b.length) return;
       const nv = Buffer.alloc(size); b.copy(nv, 0, v, v + n); nv.writeUInt16LE(size, 0); const vt = add(nv); I.forEach((k) => { const at = add(Buffer.alloc(4)); if (at - t > 65535) return; out.writeUInt16LE(at - t, vt + 4 + k * 2); W[k](at); }); out.writeInt32LE(t - vt, t);
     });
+    if (look.shadow) { // sombra: campos do documento. 10 = cor, 11 = ligada, 12 a 16 = opacidade, angulo, distancia, tamanho, desfoque
+      const H = look.shadow, r = goOf(b, 12), t = goOf(b, fieldOf(b, r, 0)), v = t - b.readInt32LE(t), n = b.readUInt16LE(v), size = Math.max(n, 6 + 16 * 2), W = { 11: (p) => { out[p] = H.op > 0 ? 1 : 0; } }; [H.op, H.ang, H.dist, H.size || 0, H.blur].forEach((x, i) => { W[12 + i] = (p) => out.writeFloatLE(x, p); }); W[10] = (p) => rgb(p, [0, 0, 0]);
+      const nv = Buffer.alloc(size); b.copy(nv, 0, v, v + n); nv.writeUInt16LE(size, 0); const vt = add(nv); Object.keys(W).map(Number).forEach((k) => { const at = add(Buffer.alloc(4)); if (at - t > 65535) return; out.writeUInt16LE(at - t, vt + 4 + k * 2); W[k](at); }); out.writeInt32LE(t - vt, t);
+    }
     if (look.font) { const f = fontAt(b); if (f) { const n = Buffer.from(look.font, 'utf8'), z = Buffer.alloc(5 + n.length); z.writeUInt32LE(n.length, 0); n.copy(z, 4); const at = add(z); out.writeUInt32LE(at - f, f); } }
     while (out.length % 4) out = Buffer.concat([out, Buffer.alloc(1)]); out.writeUInt32LE(b.readUInt32LE(0) + out.length - b.length, 0); return out;
   };
@@ -81,7 +85,9 @@
     const ids = {}; (xml.match(/<VideoFilterComponent [\s\S]*?<\/VideoFilterComponent>/g) || []).filter((c) => c.includes('<MatchName>AE.ADBE Text<')).forEach((c) => (c.match(/ObjectRef="\d+"/g) || []).forEach((r) => { ids[r.slice(11, -1)] = 1; }));
     return xml.replace(/<VideoComponentParam ObjectID="(\d+)"[\s\S]*?<\/VideoComponentParam>/g, (p, id) => (!ids[id] || !/<ParameterID>4</.test(p) ? p : p.replace(/\s*<CurrentValue>[^<]*<\/CurrentValue>/, '').replace(/((?:<StartKeyframe>|<Keyframes>|;)-?\d+,)(-?[\d.]+)/g, (q, a, v) => a + Math.min(4000, Math.round(+v * k * 100) / 100).toString().replace(/^(\d+)$/, '$1.'))));
   };
-  const sizeAt = function (b) { try { const r = 12 + b.readUInt32LE(12), f = (t, i) => { const q = t - b.readInt32LE(t), o = 4 + i * 2 + 2 > b.readUInt16LE(q) ? 0 : b.readUInt16LE(q + 4 + i * 2); return o ? t + o : 0; }, d = f(r, 0), p = d && f(d + b.readUInt32LE(d), 12), z = p ? b.readFloatLE(p) : 0; return z >= 10 && z <= 600 ? p : 0; } catch (e) { return 0; } };
+  // tamanho da letra do template: campo 1 do estilo; sem ele o Premiere usa 100
+  const sizeOf = function (b) { try { const x = open(b)[0], q = fieldOf(b, x.r, 1), t = q && goOf(b, q), p = t && fieldOf(b, t, 1), z = p ? b.readFloatLE(p) : 100; return z >= 4 && z <= 2000 ? z : 100; } catch (e) { return 100; } };
+  M.shadow = function (b) { try { const t = goOf(b, fieldOf(b, goOf(b, 12), 0)), f = (i, d) => { const p = fieldOf(b, t, i); return p ? b.readFloatLE(p) : d; }, e = fieldOf(b, t, 11); if (!e || b[e] !== 1) return null; return { op: f(12, 75), ang: f(13, 135), dist: f(14, 7), size: f(15, 0), blur: f(16, 40) }; } catch (e) { return null; } };
 
   // ---------- efeitos ----------
   // Os tres do painel, com os efeitos do proprio Premiere. Se o template ja tem o efeito, usa o dele (posicao e ordem ficam); senao, poe um.
@@ -93,7 +99,7 @@
   };
   const COMP = /<VideoFilterComponent ObjectID="(\d+)"[\s\S]*?<\/VideoFilterComponent>/g, matchOf = (c) => (/<MatchName>([^<]*)</.exec(c) || [])[1];
   // fx = [{ k, on, p: [0 a 100] }], len = ticks da legenda
-  M.effects = function (xml, fx, len) {
+  M.effects = function (xml, fx, len, mid, em) {
     const C = xml.match(COMP) || [], home = (xml.match(/<VideoComponentChain ObjectID=[\s\S]*?<\/VideoComponentChain>/g) || []).find((h) => { const I = (h.match(/<Component Index="\d+" ObjectRef="\d+"/g) || []).map((x) => x.split('"')[3]); return C.some((c) => I.indexOf(/"(\d+)"/.exec(c)[1]) >= 0 && matchOf(c) === 'AE.ADBE Text'); }); if (!home) return xml;
     const refs = home.match(/<Component Index="\d+" ObjectRef="\d+"/g).map((x) => x.split('"')[3]), kids = refs.map((id) => C.find((c) => /"(\d+)"/.exec(c)[1] === id)).map((c) => c || ''), first = Math.max(0, kids.findIndex((c) => /ADBE (Text|Shape|Capsule|Image)$/.test(matchOf(c) || '')));
     const it = xml.match(/<InPoint>(\d{12,})<\/InPoint>/), t0 = it ? +it[1] : 914457600000000, param = (id) => new RegExp('<(\\w+ComponentParam) ObjectID="' + id + '"[\\s\\S]*?</\\1>').exec(xml)[0], fresh = [], added = []; let top = 0, pin = 0; (xml.match(/ObjectID="\d+"/g) || []).forEach((x) => { top = Math.max(top, +x.slice(10, -1)); }); (home.match(/ID>\d+</g) || []).concat(kids.join('').match(/ID>\d+</g) || []).forEach((x) => { pin = Math.max(pin, +x.slice(3, -1)); });
@@ -112,8 +118,8 @@
       const id = (c) => /"(\d+)"/.exec(c)[1];
       if (!f) { mine.forEach((c) => { if (k !== 'pop') { off.push(id(c)); return; } c.match(/ObjectRef="\d+"/g).forEach((r) => { const p = param(r.slice(11, -1)); if (/<ParameterID>[34]</.test(p) && /<Keyframes>/.test(p)) set(r.slice(11, -1), '100.', null); }); }); return; } // o Transform fica: pode ser ele que poe a legenda na altura certa
       mine.slice(1).forEach((c) => off.push(id(c))); const c = mine[0]; if (c) on.push(id(c)); const n = c ? { at: (q) => c.match(/ObjectRef="\d+"/g).map((r) => r.slice(11, -1)).find((r) => new RegExp('<ParameterID>' + q + '<').test(param(r))) } : born1(k), P = f.p;
-      if (k === 'pop') { const d = Math.min(0.1 + P[1] / 100 * 0.5, len / TICKS * 0.8), g = 1 + P[0] / 28, K = []; for (let i = 0; i <= 6; i++) { const x = (i + 0.9) / 6.9, y = 1 + (g + 1) * Math.pow(x - 1, 3) + g * Math.pow(x - 1, 2); K.push([(x - 0.9 / 6.9) * d * TICKS, num(Math.max(1, y * 100))]); } set(n.at(3), '100.', K); set(n.at(11), 'true', null); }
-      if (k === 'wave') { set(n.at(2), num(P[0] * 0.09), null); set(n.at(3), num(100 + P[1] * 8.5), null); set(n.at(5), num(P[2] / 50), null); }
+      if (k === 'pop') { const d = Math.min(0.1 + P[1] / 100 * 0.5, len / TICKS * 0.8), g = 1 + P[0] / 28, K = []; for (let i = 0; i <= 6; i++) { const x = (i + 0.9) / 6.9, y = 1 + (g + 1) * Math.pow(x - 1, 3) + g * Math.pow(x - 1, 2); K.push([(x - 0.9 / 6.9) * d * TICKS, num(Math.max(1, y * 100))]); } set(n.at(3), '100.', K); set(n.at(11), 'true', null); if (mid) [1, 2].forEach((q) => set(n.at(q), '0.5:' + num(mid).replace(/\.$/, ''), null)); } // cresce a partir do meio da legenda
+      if (k === 'wave') { const e = em || 100; set(n.at(2), num(P[0] / 420 * e), null); set(n.at(3), num(2 * Math.PI / (1.3 - P[1] / 100) * 0.6 * e), null); /* a mesma onda da previa: altura e distancia entre letras */ set(n.at(5), num(P[2] / 50), null); }
       if (k === 'trem') { set(n.at(2), num(P[0] * 0.375), null); set(n.at(6), '0.', [[0, '0.'], [60 * TICKS, num(60 * (20 + P[1] * 5))]]); set(n.at(10), '0', [[0, '0'], [60 * TICKS, String(Math.round(60 * (1 + P[1] / 8)))]]); }
     });
     const apply = (x) => x.replace(/<(\w+ComponentParam) ObjectID="(\d+)"[\s\S]*?<\/\1>/g, (p, t, id) => (edits[id] ? write(p, edits[id][0], edits[id][1]) : p));
@@ -133,9 +139,18 @@
     let left = L.length; return xml.replace(/<PointComponentParam ObjectID="(\d+)"[\s\S]*?<\/PointComponentParam>/g, (p, id) => (!ids[id] || !/<Name>(Position|Posi\S*)<\/Name>/i.test(p) || left-- <= 0 ? p : p.replace(/(-?\d+,-?[\d.]+:)(-?[\d.]+)(?=,)/g, (q, a, y) => a + (+y - up))));
   };
   // altura de uma linha de texto, em parte da tela (0.1 = 10%): tamanho da fonte x escala do grafico
+  // como o template se mexe e onde a legenda fica, para a previa: { em: letra em pixels, y: linha de base (0 a 1), pop: [[segundos, vezes]], wave: { h, w, v }, trem: { a, z } }
+  const motion = function (v) {
+    const C = (v.xml.match(COMP) || []).filter((c) => !/<Bypass>true</.test(c)), P = (c, n) => { let out = null; (c.match(/<Param Index="\d+" ObjectRef="\d+"/g) || []).some((r) => { const id = r.split('"')[3], m = new RegExp('<(\\w+ComponentParam) ObjectID="' + id + '"[\\s\\S]*?</\\1>').exec(v.xml); if (m && m[0].includes('<ParameterID>' + n + '<')) out = m[0]; return !!out; }); return out || ''; };
+    const val = (p, d) => { const m = /<StartKeyframe>-?\d+,([^,]+),/.exec(p), k = m && m[1].split(':').map(Number); return k && k.every(isFinite) ? k : d; }, keys = (p) => { const m = /<Keyframes>([^<]*)</.exec(p); return m ? m[1].split(';').filter(Boolean).map((x) => x.split(',').slice(0, 2).map(Number)) : []; };
+    const one = (n) => C.find((c) => matchOf(c) === n), T = one('AE.ADBE Text') || '', G = one('AE.ADBE Graphic Group'), out = { em: sizeOf(v.blob) * (val(P(T, 4), [100])[0] / 100), y: val(P(T, 3), [0.5, 0.5])[1], pop: null, wave: null, trem: null };
+    const ip = /<InPoint>(\d{12,})<\/InPoint>/.exec(v.xml), t0 = ip ? +ip[1] : 914457600000000; if (G) { const k = lineOf(v) * frame(v)[1] / 1.25 / sizeOf(v.blob); out.em *= k > 0.2 && k < 9 ? k : 1; const g = val(P(G, 1), null) || val(P(G, 3), null); if (g && g.length === 2 && g[1] > 0 && g[1] < 1) out.y += g[1] - 0.5; }
+    C.filter((c) => matchOf(c) === FXS.pop[0]).forEach((c) => { const k = keys(P(c, 3)), pos = val(P(c, 2), [0.5, 0.5]), an = val(P(c, 1), [0.5, 0.5]); out.y += pos[1] - an[1]; if (k.length > 1) { const end = k[k.length - 1][1] || 100; out.pop = k.map((x) => [(x[0] - t0) / TICKS, x[1] / end]); out.em *= end / 100; } else out.em *= val(P(c, 3), [100])[0] / 100; });
+    const w = one(FXS.wave[0]), m = one(FXS.trem[0]); if (w) out.wave = { h: val(P(w, 2), [0])[0], w: val(P(w, 3), [482])[0], v: val(P(w, 5), [1])[0] }; if (m) out.trem = { a: val(P(m, 2), [0])[0], z: val(P(m, 3), [10])[0] }; return out;
+  };
   const frame = function (v) { const m = /<VideoTrackGroup [\s\S]*?<FrameRect>0,0,(\d+),(\d+)</.exec(v.xml); return m ? [+m[1], +m[2]] : [1920, 1080]; };
   const lineOf = function (v) {
-    let scale = 100; const at = sizeAt(v.blob), size = at ? v.blob.readFloatLE(at) : 100;
+    let scale = 100; const size = sizeOf(v.blob);
     const end = v.xml.indexOf('<MatchName>AE.ADBE Graphic Group</MatchName>'), id = end > 0 && /<Param Index="1" ObjectRef="(\d+)"\/>/.exec(v.xml.slice(v.xml.lastIndexOf('<VideoFilterComponent ', end), end)), k = id && new RegExp('<VideoComponentParam ObjectID="' + id[1] + '"[\\s\\S]*?<StartKeyframe>-?\\d+,([\\d.]+),').exec(v.xml); if (k && +k[1] > 5 && +k[1] < 1000) scale = +k[1];
     const h = /<VideoTrackGroup [\s\S]*?<FrameRect>0,0,\d+,(\d+)</.exec(v.xml); return Math.min(0.3, Math.max(0.05, size * scale / 100 * 1.25 / (h ? +h[1] : 1080)));
   };
@@ -149,19 +164,49 @@
     parts.m[file] = { key, v }; return v;
   }; parts.m = {};
   // -> { ae: true } (feito no After Effects: o texto muda pelo proprio Premiere) ou { text, dur }
-  M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur, line: lineOf(v), color: M.color(v.blob), font: M.font(v.blob), stroke: M.stroke(v.blob), strokeC: M.color(v.blob, 4), w: frame(v)[0], h: frame(v)[1] }; };
+  M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur, line: lineOf(v), color: M.color(v.blob), font: M.font(v.blob), stroke: M.stroke(v.blob), strokeC: M.color(v.blob, 4), w: frame(v)[0], h: frame(v)[1], shadow: M.shadow(v.blob), go: motion(v) }; };
 
   // tamanho que o Premiere guarda junto do texto: e o que ele devolve ao ler o clipe, serve para conferir
   // look = { color: '#rrggbb' ou '' (a do template), up: quanto sobe, size: vezes o tamanho do template, fx: efeitos do painel (sem = os do template),
   //          font: nome interno, stroke: grossura do contorno, lit: cor da palavra que esta sendo dita, ks: [{ t: palavra, a: instante em ticks, desde o comeco da legenda }] }
-  const block = (v, text, look) => { const b = M.swap(v.blob, text); return look && (look.color || look.font || look.strokeC || look.stroke !== undefined) ? M.paint(b, look) : b; };
+  const block = (v, text, look) => { const b = M.swap(v.blob, text); return look && (look.color || look.font || look.strokeC || look.stroke !== undefined || look.shadow) ? M.paint(b, look) : b; };
   // -> [{ a, b }] um bloco por palavra, todos do mesmo tamanho; sem palavra acendendo, um so
-  const blocks = function (v, text, look) {
-    const b = block(v, text, look), W = look && look.lit && look.ks || []; if (!W.length) return [{ a: 0, b }];
-    const all = W.map((x) => x.t).join(' '), L = W.map((w, i) => { const pre = W.slice(0, i).map((x) => x.t + ' ').join(''), post = all.slice(pre.length + w.t.length); return { a: i ? w.a : 0, b: M.light(b, [{ t: pre }, { t: w.t, on: 1 }, { t: post }].filter((x) => x.t), look.lit) }; }), n = Math.max.apply(null, L.map((x) => x.b.length));
+  // W = [{ t, a }] palavras deste texto; end = quando a ultima apaga (sem = nunca); soft = antes da primeira o texto fica apagado
+  const blocks = function (v, text, look, W, end, soft) {
+    const b = block(v, text, look); W = look && look.lit && (W || look.ks) || []; if (!W.length) return [{ a: 0, b }];
+    const all = W.map((x) => x.t).join(' '), L = W.map((w, i) => { const pre = W.slice(0, i).map((x) => x.t + ' ').join(''), post = all.slice(pre.length + w.t.length); return { a: i || soft ? w.a : 0, b: M.light(b, [{ t: pre }, { t: w.t, on: 1 }, { t: post }].filter((x) => x.t), look.lit) }; });
+    if (soft && W[0].a > 0) L.unshift({ a: 0, b: b }); if (end !== undefined) L.push({ a: end, b: b }); const n = Math.max.apply(null, L.map((x) => x.b.length));
     L.forEach((x) => { const o = Buffer.alloc(n); x.b.copy(o); o.writeUInt32LE(x.b.readUInt32LE(0) + n - x.b.length, 0); x.b = o; }); return L;
   };
-  M.size = function (file, text, look) { return blocks(parts(file), text, look)[0].b.readUInt32LE(0); };
+  const first = (v, text, look) => { const p = look && look.parts && look.parts[0]; return p ? blocks(v, p.t, look, p.ks, p.end, true) : blocks(v, text, look); };
+  M.size = function (file, text, look) { return first(parts(file), text, look)[0].b.readUInt32LE(0); };
+  // tamanhos possiveis na leitura de volta: o Premiere pode devolver qualquer uma das camadas
+  M.sizes = function (file, text, look) { const v = parts(file); return look && look.parts ? look.parts.map((p) => blocks(v, p.t, look, p.ks, p.end, true)[0].b.readUInt32LE(0)) : [M.size(file, text, look)]; };
+  const mark = (b) => { const len = (b.length + 12).toString(16).padStart(8, '0'), h = crypto.createHash('md5').update(b).digest('hex').slice(0, 24) + len; return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-'); };
+  const SRC = /<ArbVideoComponentParam [^>]*>(?:(?!<\/ArbVideoComponentParam>)[\s\S])*?<Name>Source Text<\/Name>[\s\S]*?<\/ArbVideoComponentParam>/, begin = (xml) => { const m = /<InPoint>(\d{12,})<\/InPoint>/.exec(xml); return m ? +m[1] : 914457600000000; };
+  // poe os blocos S no parametro do texto
+  const pour = (m, S, t0, how) => { m = m.replace(/(<StartKeyframeValue Encoding="base64")( BinaryHash="[^"]*")?>([^<]*)</, (q, a, old, val) => a + (how === 1 ? '' : ' BinaryHash="' + mark(S[0].b) + '"') + '>' + S[0].b.toString('base64') + (/\s*$/.exec(val)[0] || '') + '<'); return S.length < 2 ? m : m.replace(/\s*<IsTimeVarying>[^<]*<\/IsTimeVarying>|\s*<Keyframes>[^<]*<\/Keyframes>/g, '').replace('<ParameterControlType>', '<IsTimeVarying>true</IsTimeVarying><ParameterControlType>').replace('<StartKeyframeValue', () => '<Keyframes>' + S.map((x) => (t0 + x.a) + ',' + x.b.toString('base64') + ';').join('') + '</Keyframes><StartKeyframeValue'); };
+  // Legenda em camadas: cada pedaco (letra, palavra ou linha) vira um texto do mesmo grafico, com lugar e movimento proprios.
+  // parts = [{ t, x, y: 0 a 1, ks, end, K: [{ a: ticks, x, y, r, s, hold }] }], scale = vezes o tamanho do template. O ultimo pedaco fica por cima, como na previa
+  M.layers = function (xml, v, look, how) {
+    const t0 = begin(xml), C = (xml.match(COMP) || []).find((c) => matchOf(c) === 'AE.ADBE Text'), cid = /"(\d+)"/.exec(C)[1], ids = C.match(/<Param Index="\d+" ObjectRef="\d+"/g).map((r) => r.split('"')[3]), P = ids.map((id) => new RegExp('<(\\w+ComponentParam) ObjectID="' + id + '"[\\s\\S]*?</\\1>').exec(xml)[0]);
+    let top = 0, pin = 0; (xml.match(/ObjectID="\d+"/g) || []).forEach((x) => { top = Math.max(top, +x.slice(10, -1)); }); (xml.match(/<ID>\d+<\/ID>/g) || []).forEach((x) => { const n = +x.slice(4, -5); if (n < 1e6) pin = Math.max(pin, n); });
+    const num = (n) => { const q = String(Math.round(n * 1e6) / 1e6); return q.includes('.') ? q : q + '.'; }, pt = (p) => num(p.x).replace(/\.$/, '') + ':' + num(p.y).replace(/\.$/, ''), ease = '0,0,0.16666666666666666,0,0.16666666666666666';
+    const fix = (p, start, K) => { p = p.replace(/\s*<IsTimeVarying>[^<]*<\/IsTimeVarying>|\s*<Keyframes>[^<]*<\/Keyframes>|\s*<CurrentValue>[^<]*<\/CurrentValue>/g, '').replace(/(<StartKeyframe>-?\d+,)[^,]*/, (q, a) => a + start); return K.length < 2 ? p : p.replace('<ParameterID>', '<IsTimeVarying>true</IsTimeVarying><ParameterID>').replace('</StartKeyframe>', () => '</StartKeyframe><Keyframes>' + K.join('') + '</Keyframes>'); };
+    const uniq = (K, get) => K.filter((k, i) => !i || i === K.length - 1 || get(k) !== get(K[i - 1]) || get(k) !== get(K[i + 1])), base = +(/<StartKeyframe>-?\d+,([\d.]+)/.exec(P.find((p) => p.includes('<ParameterID>4<'))) || [0, 100])[1];
+    const born = look.parts.map((u, j) => {
+      const S = blocks(v, u.t, look, u.ks, u.end, true), K = u.K || [], mode = (k) => (k.hold ? 4 : 0), at = (k) => t0 + k.a, lay = (f) => uniq(K, f).map((k) => at(k) + ',' + f(k) + ',' + mode(k) + ',' + ease);
+      const me = j ? ++top : cid, mine = P.map((p, i) => {
+        const id = j ? ++top : ids[i], n = +(/<ParameterID>(\d+)</.exec(p) || [])[1], k0 = K[0] || { x: u.x, y: u.y, r: 0, s: 1 }; let q = p;
+        if (SRC.test(p)) q = pour(p, S, t0, how); else if (n === 3) q = fix(p, pt(k0), lay(pt).map((x) => x + ',0,0,0,0,0,0;')); else if (n === 4 && (look.size !== 1 || K.length)) { const f = (k) => num(Math.min(4000, base * look.size * k.s)); q = fix(p, f(k0), K.some((k) => k.s !== 1) ? lay(f).map((x) => x + ';') : []); } else if (n === 7) { const f = (k) => num(k.r); q = fix(p, f(k0), K.some((k) => k.r) ? lay(f).map((x) => x + ';') : []); }
+        return { id, x: q.replace(/ObjectID="\d+"/, 'ObjectID="' + id + '"') };
+      });
+      return { me, mine, c: j ? C.replace(/ObjectID="\d+"/, 'ObjectID="' + me + '"').replace(/(<Param Index="(\d+)" ObjectRef=")\d+/g, (q, a, i) => a + mine[+i].id).replace(/<ID>\d+<\/ID>/, '<ID>' + (++pin) + '</ID>') : C };
+    });
+    ids.forEach((id, i) => { xml = xml.replace(P[i], () => born[0].mine[i].x); });
+    xml = xml.replace(new RegExp('<Component Index="\\d+" ObjectRef="' + cid + '"/>'), () => born.slice().reverse().map((b) => '<Component Index="0" ObjectRef="' + b.me + '"/>').join('')).replace(/<VideoComponentChain ObjectID=[\s\S]*?<\/VideoComponentChain>/g, (h) => { let i = 0; return h.replace(/<Component Index="\d+"/g, () => '<Component Index="' + i++ + '"'); });
+    return xml.replace(/<\/PremiereData>\s*$/, () => born.slice(1).map((b) => b.mine.map((m) => m.x).join('\n') + '\n' + b.c).join('\n') + '\n</PremiereData>\n');
+  };
   // how: 0 = marca nova no bloco do texto. O fim da marca e o tamanho do bloco e o Premiere confere: errado, recusa a copia.
   // 1 = sem marca: o Premiere aceita, mas joga fora texto e fonte. So os testes usam.
   // light = sem o video de previa, que so pesa na importacao
@@ -175,12 +220,10 @@
   };
   const gcd = (a, b) => (b ? gcd(b, a % b) : a);
   M.make = function (file, text, name, out, how, light, ticks, look) {
-    const v = parts(file), S = blocks(v, text, look), b = S[0].b, len = (b.length + 12).toString(16).padStart(8, '0'), h = crypto.createHash('md5').update(b).digest('hex').slice(0, 24) + len, id = [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
-    let xml = v.xml.replace(RE, (m, a, old, val) => a + (how === 1 ? '' : ' BinaryHash="' + id + '"') + '>' + b.toString('base64') + (/\s*$/.exec(val)[0] || '') + '<');
-    if (S.length > 1) { const ip = /<InPoint>(\d{12,})<\/InPoint>/.exec(xml), t0 = ip ? +ip[1] : 914457600000000; xml = xml.replace(/<ArbVideoComponentParam [^>]*>(?:(?!<\/ArbVideoComponentParam>)[\s\S])*?<Name>Source Text<\/Name>[\s\S]*?<\/ArbVideoComponentParam>/, (m) => m.replace(/\s*<IsTimeVarying>[^<]*<\/IsTimeVarying>|\s*<Keyframes>[^<]*<\/Keyframes>/g, '').replace('<ParameterControlType>', '<IsTimeVarying>true</IsTimeVarying><ParameterControlType>').replace('<StartKeyframeValue', () => '<Keyframes>' + S.map((x) => (t0 + x.a) + ',' + x.b.toString('base64') + ';').join('') + '</Keyframes><StartKeyframeValue')); }
-    if (look && look.size && look.size !== 1) xml = M.scale(xml, look.size);
-    if (look && look.fx) xml = M.effects(xml, look.fx, ticks || v.dur * TICKS);
-    if (look && look.up) xml = M.lift(xml, look.up);
+    const v = parts(file), cut = !!(look && look.parts && look.parts.length); let xml = v.xml;
+    if (cut) xml = M.layers(xml, v, look, how); else { const S = blocks(v, text, look); xml = xml.replace(SRC, (m) => pour(m, S, begin(xml), how)); if (look && look.size && look.size !== 1) xml = M.scale(xml, look.size); }
+    if (look && look.fx) xml = M.effects(xml, look.fx, ticks || v.dur * TICKS, look.mid, look.em);
+    if (look && look.up && !cut) xml = M.lift(xml, look.up);
     if (ticks) xml = born(xml, name, ticks);
     // cada legenda e um item proprio no projeto: identidades novas, senao o Premiere pode reaproveitar a primeira
     // o definition.json aponta para a sequencia pelo mesmo codigo: se os dois nao baterem, o Premiere responde que pos o clipe e nao poe nada

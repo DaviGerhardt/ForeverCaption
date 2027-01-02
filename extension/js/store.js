@@ -33,19 +33,30 @@
   if (c.model !== 'leve') c.model = 'preciso'; // o "Maximo" saiu: errava mais e era mais lento
   c.folks = obj(c.folks);
   // Estilos prontos. Cada um e completo: usa o template do plugin (kit) e nunca se mistura com o template da pessoa
+  // Os virais seguem os estilos de legenda mais copiados em videos curtos: contorno 10 a 15, sombra 85% a 135 graus, tudo em maiusculas, palavra falada em cor.
+  // stroke = 0,3 px por ponto em letra de 100 px; sh = sombra; cas 2 = maiusculas; hop = pulo da palavra falada, em %
   const READY = {
-    qviral: ['Viral', { kit: 'Viral', own: 0, lit: '#ffe03d' }],
-    qviralalto: ['Viral alto', { kit: 'Viral alto', own: 0, lit: '#ffe03d' }],
-    qviralgibi: ['Viral gibi', { kit: 'Viral gibi', own: 0, lit: '#ffe03d' }],
-    qgrito: ['Grito', { kit: 'Viral', size: 78, color: '#ff4d4d', colOn: 1, stroke: 35, fx: [['pop', 1], ['wave', 0], ['trem', 1, [90, 85]]] }],
-    qdeboche: ['Deboche', { kit: 'Viral', size: 50, color: '#ffe03d', colOn: 1, fx: [['pop', 0], ['wave', 1], ['trem', 0]] }],
+    qviral: ['Viral', { kit: 'Viral', own: 0, lit: '#ffe03d', stroke: 42, sh: 'forte', cas: 2 }], // Hormozi: Montserrat Black
+    qviralalto: ['Viral alto', { kit: 'Viral alto', own: 0, lit: '#3dff5a', stroke: 36, sh: 'forte', cas: 2 }], // a versao com Anton, destaque verde
+    qviralgibi: ['Viral gibi', { kit: 'Viral gibi', own: 0, lit: '#ffe03d', stroke: 34, sh: 'forte', cas: 2, hop: 18 }], // MrBeast: letra de gibi, a palavra entra em 118% e assenta em 0,09 segundo
+    qgrito: ['Grito', { kit: 'Viral', size: 78, color: '#ff4d4d', colOn: 1, stroke: 13, fx: [['pop', 1], ['wave', 0], ['trem', 1, [90, 85]]] }],
+    qdeboche: ['Deboche', { kit: 'Viral', size: 50, color: '#ffe03d', colOn: 1, stroke: 15, fx: [['pop', 0], ['wave', 1], ['trem', 0]] }],
   };
+  FC.SHADE = { leve: { op: 85, ang: 180, dist: 5, size: 0, blur: 52 }, forte: { op: 85, ang: 135, dist: 5, size: 24, blur: 45 } };
   FC.ready = function (k) { const r = READY[k]; if (!r) return null; const o = Object.assign({}, r[1]); if (o.fx) o.fx = o.fx.map(function (x) { return fx(x[0], x[1], x[2] && x[2].slice()); }); return FC.style(r[0], o); };
   if (!c.styles) c.styles = {};
+  const before = Object.keys(c.styles); // os que ja existiam antes desta versao
   if (!c.pr) { // os virais ficavam escondidos na lista de templates, e o Grito entrava por cima do template da pessoa
     const old = Object.keys(c.styles).length;
     Object.keys(READY).forEach(function (k) { const s = c.styles[k]; if (!s) { if (!old || READY[k][1].own === 0) c.styles[k] = FC.ready(k); } else if (!s.tpl) s.kit = READY[k][1].kit; });
     Object.keys(c.styles).forEach(function (k) { const s = c.styles[k]; if (k[0] === 'q' && !s.tpl && !s.kit) { if (c.tpl) { s.tpl = c.tpl; if (s.own === undefined) s.own = 1; } else s.kit = 'Viral'; } }); c.pr = 1;
+  }
+  if (c.pr < 2) { // a previa mostrava o contorno quase 3 vezes mais fino que o Premiere: o numero muda para os dois ficarem como a previa era. Viral sem mexer vira o novo
+    before.forEach(function (k) {
+      const s = c.styles[k]; if (k[0] !== 'q' || s.tpl) return; const plain = READY[k] && READY[k][1].own === 0 && !s.own && s.size === 46 && !s.stroke && !s.strokeOn && !s.strokeC && !s.fontOn && !s.colOn && s.y === 20 && s.lit === '#ffe03d';
+      if (plain) { c.styles[k] = FC.ready(k); return; } s.stroke = s.stroke || s.strokeOn ? Math.round((s.stroke || 0) * 0.367) : 15; s.strokeOn = 1;
+      if (READY[k]) ['sh', 'cas', 'hop'].forEach(function (x) { const v = READY[k][1][x]; if (v !== undefined) s[x] = v; });
+    }); c.pr = 2;
   }
   FC.tplOf = function (s) { return s.tpl || (s.kit ? path.join(FC.paths.extension, 'modelos', s.kit + '.mogrt') : ''); };
   let t = 0;
