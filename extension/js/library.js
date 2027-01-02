@@ -83,7 +83,8 @@
   const made = {};
   function face(name) {
     if (made[name]) return made[name]; const id = 'fc' + Object.keys(made).length, q = String(name).replace(/["\\]/g, ''), st = document.createElement('style');
-    st.textContent = '@font-face{font-family:"' + id + '";src:local("' + q + '"),local("' + q.replace(/\s+/g, '') + '")' + (/ /.test(q) ? ',local("' + q.replace(/ (?=[^ ]*$)/, '-').replace(/ /g, '') + '")' : '') + '}'; document.head.appendChild(st);
+    const mine = Object.keys(KIT).find(function (n) { return KIT[n].indexOf(q) >= 0; });
+    st.textContent = '@font-face{font-family:"' + id + '";src:' + (mine ? 'url("modelos/' + KIT[mine][1] + '.ttf"),' : '') + 'local("' + q + '"),local("' + q.replace(/\s+/g, '') + '")' + (/ /.test(q) ? ',local("' + q.replace(/ (?=[^ ]*$)/, '-').replace(/ /g, '') + '")' : '') + '}'; document.head.appendChild(st);
     return (made[name] = '"' + id + '","' + q + '","Segoe UI",sans-serif');
   }
   FC.library = { templates: templates, thumb: thumb, kit: kit, need: need, psName: psName, inner: inner, fonts: fonts, parseFonts: parseFonts, face: face, unzip: unzip };

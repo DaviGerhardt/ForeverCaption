@@ -5,11 +5,14 @@
   const FC = window.FC, T = window.FC_TEXT, E = FC.engine, C = FC.config, P = FC.project, FX = FC.FX, G = FC.gloss;
   const $ = function (i) { return document.getElementById(i); }, body = $('body'), over = $('over');
   const esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
-  const U = { now: [], tab: 0, sel: '', sty: '', job: null, pct: 0, last: null, dl: null, err: '', open: -1, tpls: null, fonts: null };
+  const U = { now: [], tab: 0, sel: '', sty: C.quick || '', job: null, pct: 0, last: null, dl: null, err: '', open: -1, tpls: null, fonts: null };
   const why = function (e) { return String(e && e.message || e).replace(/\.$/, ''); };
   const sec = function (n) { return (n < 10 ? n.toFixed(1) : String(Math.round(n))).replace('.', ','); };
   const tc = function (t) { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + s.toFixed(1).replace('.', ',').padStart(4, '0'); };
-  const opts = function () { return { words: C.words, cas: C.cas, punc: C.punc, cens: C.cens, mul: C.mul, acc: C.acc }; };
+  // estilo rapido aceso na aba Estilo: as legendas ja entram na timeline com ele
+  const active = function () { return C.styles[C.quick] ? C.quick : ''; };
+  const hasQ = function (k) { return !!C.styles[k]; };
+  const opts = function () { return { words: C.words, cas: C.cas, punc: C.punc, cens: C.cens, mul: C.mul, acc: C.acc, q: active(), has: hasQ }; };
   const tracks = function () { return Object.keys(C.tracks).filter(function (k) { return C.tracks[k].ask !== 1; }).sort(function (a, b) { return a.slice(1) - b.slice(1); }); };
   const who = function (id) { return FC.person(id); };
   // on da faixa: 0 ignorar, 1 uma pessoa, 2 quem usa o plugin, 3 varias pessoas
@@ -20,9 +23,9 @@
     return L.length ? L : A.filter(function (id) { return C.tracks[id].on; }).slice(0, 1);
   };
   const plainName = function (id) { return id[0] === 'A' && /^Faixa \d+$/.test(who(id).n); };
-  // uma pessoa so, sem nome: "Faixa 3" nao diz nada a ninguem
-  const solo = function (id) { return plainName(id) && !P.falas.some(function (f) { return f.w !== id; }) && !(U.now.length > 1); };
-  const call = function (id) { return solo(id) ? 'Falante' : who(id).n; };
+  // uma faixa so, sem nome: "Faixa 3" nao diz nada a ninguem
+  const solo = function (id) { return plainName(id) && (P.falas.length ? !P.falas.some(function (f) { return f.w !== id && f.w[0] === 'A'; }) : U.now.length < 2); };
+  const call = function (id) { return solo(id) ? 'Falante' : who(id).n; }, lone = function (id) { return solo(id) && !P.falas.some(function (f) { return f.w !== id; }); };
   let fid = 0; const newId = function () { return Date.now().toString(36) + (fid++).toString(36); };
 
   // ---------- pecas ----------
@@ -47,12 +50,12 @@
   let peekAt = 0;
   async function peek() {
     if (U.tab || U.job || looking || !FC.timeline.ready || Date.now() - peekAt < 800) return; peekAt = Date.now(); let L; try { L = await FC.timeline.peek(); } catch (e) { return; }
-    const b = $('now'); if (!b || L.join() === U.now.join() || b.contains(document.activeElement) || lst) return; U.now = L; b.innerHTML = nowBox();
+    const b = $('now'); if (!b || L.join() === U.now.join() || b.contains(document.activeElement) || lst) return; U.now = L; glide(function () { b.innerHTML = nowBox(); });
   }
-  const voices = function () { return FC.voice.print('EU') || Object.keys(C.folks).some(function (k) { return k !== 'EU' && !C.folks[k].off; }); };
+  const voices = function () { return !!FC.voice.print('EU') || Object.keys(C.folks).some(function (k) { return !!FC.voice.print(k); }); };
   function v0() {
     const d = U.last;
-    return getCard() + '<div>' + goBtn() + (d || U.job ? '' : '<p class="note">Selecione um clipe ou marque I e O na timeline.</p>') + (FC.timeline.ready ? '<div style="margin-top:8px">' + sw('flip:direct', C.direct, 'Aplicar direto', 'A legenda já entra na timeline com o seu template') + '</div>' : '') + '</div>' +
+    return getCard() + '<div>' + goBtn() + (d || U.job ? '' : '<p class="note">Selecione um clipe ou marque I e O na timeline.</p>') + (FC.timeline.ready ? '<div style="margin-top:8px">' + sw('flip:direct', C.direct, 'Aplicar direto', 'A legenda já entra na timeline com ' + (active() ? '“' + esc(C.styles[active()].n) + '”' : 'o seu template')) + '</div>' : '') + '</div>' +
       (d && !U.job ? '<div class="done"><span>' + d.n + (d.n === 1 ? ' fala' : ' falas') + ' em ' + sec(d.sec) + ' segundos</span>' + (d.n ? '<button class="btn" data-a="tab:1">Revisar</button>' : '') + '</div>' : '') +
       '<div id="now">' + nowBox() + '</div>' +
       '<div><h2>Palavras por vez</h2>' + seg('words', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, 'Frase']]) + '</div><div><h2>Letras</h2>' + seg('cas', [[0, 'minúsculo'], [1, 'Como falado'], [2, 'MAIÚSCULO']]) + '</div>';
@@ -63,8 +66,8 @@
   const shown = function (f) { return C.mul ? T.clean(f.ws) : f.ws; };
   const line = function (f) { const o = opts(); return shown(f).map(function (w) { const t = T.show(w.t, o); return !t ? '' : '<span class="w' + (T.doubt(w) ? ' dv' : '') + '" data-at="' + w.a.toFixed(2) + '">' + esc(t) + '</span>'; }).filter(Boolean).join(' ') || '<span style="color:var(--faint)">só muletas</span>'; };
   // estilos rapidos usados na fala: pode ser um na fala toda, ou so numa legenda dela
-  const qs = function (f) { const S = []; f.ws.forEach(function (w) { let q = T.q(f, w); if (!C.styles[q]) q = ''; if (S.indexOf(q) < 0) S.push(q); }); return S; };
-  const headOf = function (f) { const q = qs(f).filter(Boolean).map(function (k) { return C.styles[k].n; }).join(', '); return '<div>' + (solo(f.w) ? '' : '<b style="color:' + C.styles[f.w].tom + '">' + esc(who(f.w).n) + (f.wd ? ' ?' : '') + '</b>') + tc(f.a) + (q ? '<s>' + esc(q) + '</s>' : '') + '</div><p>' + line(f) + '</p>'; };
+  const qs = function (f) { const S = []; f.ws.forEach(function (w) { let q = T.q(f, w, active(), hasQ); if (!C.styles[q]) q = ''; if (S.indexOf(q) < 0) S.push(q); }); return S; };
+  const headOf = function (f) { const q = qs(f).filter(function (k) { return k && k !== active(); }).map(function (k) { return C.styles[k].n; }).join(', '); return '<div>' + (lone(f.w) ? '' : '<b style="color:' + C.styles[f.w].tom + '">' + esc(call(f.w)) + (f.wd ? ' ?' : '') + '</b>') + tc(f.a) + (q ? '<s>' + esc(q) + '</s>' : '') + '</div><p>' + line(f) + '</p>'; };
   const PLAIN = function () { return { cas: C.cas, punc: C.punc, cens: 0 }; }, shownText = function (f) { return f.ws.map(function (w) { return T.show(w.t, PLAIN()) || w.t; }).join(' '); };
   const opt = function (v, t, on) { return '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>'; };
   const DOTS = '<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="3.500" cy="9" r="1.700"/><circle cx="9" cy="9" r="1.700"/><circle cx="14.500" cy="9" r="1.700"/></svg>';
@@ -73,11 +76,11 @@
     const k = f.ws.findIndex(T.doubt), w = f.ws[k], b = w && T.show(T.bare(w.t), PLAIN()), pp = people().concat(people().indexOf(f.w) < 0 ? [f.w] : []), fk = C.folks[f.w], new1 = f.w[0] === 'P' && fk && fk.auto;
     return '<textarea data-t="' + f.id + '" rows="1" aria-label="Texto da fala" spellcheck="false">' + esc(shownText(f)) + '</textarea>' +
       (T.lost(f) ? '<div class="ask"><span>Não entendi bem. Ouça e confira.</span><button class="btn p" data-a="play:' + f.id + '">Ouvir</button><button class="btn" data-a="okf:' + f.id + '">Está certo</button></div>' : w ? '<div class="ask"><span>' + (w.s ? '“' + esc(b) + '” ou “' + esc(w.s) + '”?' : '“' + esc(b) + '” está certo?') + '</span>' + (w.s ? '<button class="btn" data-a="okw:' + f.id + ':' + k + '">' + esc(b) + '</button><button class="btn p" data-a="fix:' + f.id + ':' + k + '">' + esc(w.s) + '</button>' : '<button class="btn" data-a="okw:' + f.id + ':' + k + '">Sim</button>') + '</div>' : '') +
-      '<div class="two"><label><span>' + (f.wd ? 'Quem falou? Confira' : 'Quem falou') + '</span><select data-who="' + f.id + '" class="' + (f.wd ? 'warn' : '') + '">' + pp.map(function (id) { return opt(id, call(id), f.w === id); }).join('') + opt('+', 'Outra pessoa') + '</select></label>' + (U.job ? '' : '<button class="ic" data-a="more:' + f.id + '" title="Mais opções" aria-label="Mais opções">' + DOTS + '</button>') + '</div><div class="qs" role="group" aria-label="Estilo da fala">' + [''].concat(FC.quick()).map(function (q) { const S = qs(f), on = S.length === 1 && S[0] === q; return '<button class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-a="q:' + f.id + ':' + q + '">' + (q ? '<u style="background:' + C.styles[q].color + '"></u>' + esc(C.styles[q].n) : 'Normal') + '</button>'; }).join('') + '</div>' +
+      '<div class="two"><label><span>' + (f.wd ? 'Quem falou? Confira' : 'Quem falou') + '</span><select data-who="' + f.id + '" class="' + (f.wd ? 'warn' : '') + '">' + pp.map(function (id) { return opt(id, call(id), f.w === id); }).join('') + opt('+', 'Outra pessoa') + '</select></label>' + (U.job ? '' : '<button class="ic" data-a="more:' + f.id + '" title="Mais opções" aria-label="Mais opções">' + DOTS + '</button>') + '</div><div class="qs" role="group" aria-label="Estilo da fala">' + marks().map(function (q) { const S = qs(f), on = S.length === 1 && S[0] === q; return '<button class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-a="q:' + f.id + ':' + q + '">' + dot(q) + esc(C.styles[q].n) + '</button>'; }).join('') + '</div>' +
       (new1 ? '<input class="name" data-n="' + f.w + '" value="" maxlength="24" aria-label="Nome de quem falou" placeholder="Nome dessa pessoa">' : '');
   }
   const grow = function (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
-  const fill = function (e, f) { e.querySelector('.fi').innerHTML = inside(f); grow(e.querySelector('textarea')); };
+  const fill = function (e, f) { const q = e.querySelector('.qs'), x = q ? q.scrollLeft : 0; e.querySelector('.fi').innerHTML = inside(f); if (x && e.querySelector('.qs')) e.querySelector('.qs').scrollLeft = x; grow(e.querySelector('textarea')); };
   function v1() {
     if (!P.falas.length) return '<div class="empty"><p>' + (U.job ? 'As falas vão aparecendo aqui.' : 'As falas aparecem aqui depois de transcrever.') + '</p>' + (U.job ? '' : '<button class="btn p" data-a="tab:0">Ir para Transcrever</button>') + '</div>';
     return '<p class="note" id="dbt" hidden><span class="dvx">Sublinhado</span>: não ouvi bem. Clique na frase para conferir.</p><div id="list"></div>';
@@ -107,25 +110,32 @@
   const byId = function (id) { return P.falas.find(function (f) { return f.id === id; }); };
   // guarda a lista antes de mexer: "Desfazer" no aviso
   let back = null; const snap = function () { back = { file: P.name, falas: JSON.parse(JSON.stringify(P.falas)) }; };
-  function undo() { if (!back || back.file !== P.name || U.job) return; P.falas = back.falas; back = null; U.sel = ''; draw(); }
+  function undo() { if (!back || back.file !== P.name || U.job) return; const b = back; back = null; if (b.more) b.more(); P.falas = b.falas; U.sel = ''; draw(); }
 
   // ---------- Estilo ----------
   const TEXT = { qgrito: 'Aaaaaah!', qdeboche: 'Foi estratégia.' };
   const styles = function () { const L = people(); L.forEach(who); return L; };
-  function cur() { if (!C.styles[U.sty] || (U.sty[0] !== 'q' && styles().indexOf(U.sty) < 0)) U.sty = styles()[0] || FC.quick()[0] || ''; if (!U.sty) { C.styles.qnovo = FC.style('Estilo 1'); U.sty = 'qnovo'; } return C.styles[U.sty]; }
-  const chip = function (k) { const s = C.styles[k]; return '<button class="chip ' + (U.sty === k ? 'on' : '') + '" data-a="sty:' + k + '"><u style="background:' + s.color + '"></u>' + esc(k[0] === 'q' ? s.n : call(k)) + '</button>'; };
-  // dois botoes: o nome poe o estilo nas legendas selecionadas, o lapis abre para editar
-  const PEN = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l.700-3L10.500 3.200a1.400 1.400 0 0 1 2 0l.300.300a1.400 1.400 0 0 1 0 2L6 12.300z"/></svg>';
-  const quick = function (k) { const s = C.styles[k]; return '<span class="chip qk' + (U.sty === k ? ' on' : '') + '"><button data-a="use:' + k + '" title="Usar nas legendas selecionadas"><u style="background:' + s.color + '"></u><span>' + esc(s.n) + '</span></button><button data-a="sty:' + k + '" title="Editar" aria-label="Editar ' + esc(s.n) + '">' + PEN + '</button></span>'; };
-  const far = function (s) { return !!(s.tpl || C.tpl); };
+  function cur() { if (!C.styles[U.sty] || (U.sty[0] !== 'q' && styles().indexOf(U.sty) < 0)) U.sty = styles()[0] || ''; if (!U.sty) { who('EU'); U.sty = 'EU'; } return C.styles[U.sty]; }
+  const marks = function () { const L = FC.quick(), loud = function (k) { return !!C.styles[k].colOn; }; return L.filter(loud).concat(L.filter(function (k) { return !loud(k); })); }; // na fala, os de destaque primeiro
+  const dot = function (k) { const s = C.styles[k]; return k[0] === 'q' && !s.colOn ? '' : '<u style="background:' + s.color + '"></u>'; };
+  const chip = function (k) { const s = C.styles[k]; return '<button class="chip ' + (U.sty === k ? 'on' : '') + '" data-a="sty:' + k + '">' + dot(k) + esc(k[0] === 'q' ? s.n : call(k)) + '</button>'; };
+  // "Voltar ao original" so aparece quando a pessoa mexeu no pronto
+  const edited = function () { const r = FC.ready(U.sty), sum = function (s) { return JSON.stringify(Object.keys(s).filter(function (k) { return s[k] !== undefined && s[k] !== ''; }).sort().map(function (k) { return [k, k === 'fx' ? s.fx.filter(function (f) { return f.on; }) : s[k]]; })); }; return !!r && sum(r) !== sum(Object.assign({}, r, C.styles[U.sty])); };
+  function origin() { const b = $('origb'), e = b && edited(); if (b && b.hidden === e) glide(function () { b.hidden = !e; }); }
+  document.addEventListener('wheel', function (e) { const q = e.target.closest && e.target.closest('.qs'); if (q && q.scrollWidth > q.clientWidth && !e.deltaX) { const x = q.scrollLeft; q.scrollLeft += e.deltaY; if (q.scrollLeft !== x) e.preventDefault(); } }, { passive: false });
+  ['click', 'input', 'change'].forEach(function (t) { document.addEventListener(t, function () { if (U.tab === 2) setTimeout(origin, 0); }); });
+  const qnote = function () { return active() ? 'Clique de novo para tirar.' : 'Clique em um para ver na prévia. Aceso, ele vale no lugar do seu template.'; };
+  const far = function (s) { return !!tplFor(s); };
   const nameOf = function (L, f) { const t = L.find(function (x) { return x.file === f; }); return t && t.name; };
-  const tplName = function (s, L) { return s.tpl ? nameOf(L, s.tpl) || 'Não encontrado' : nameOf(L, C.tpl) ? nameOf(L, C.tpl) + ' (de todos)' : 'Escolher template'; };
-  const findTpl = function (L) { return function (q) { return L.filter(function (t) { return T.plain(t.name).indexOf(q) >= 0; }).slice(0, 60).map(function (t) { return { n: t.name, file: t.file, s: t.kit ? 'pronto' : '' }; }); }; };
+  const tplName = function (s, L) { return active() ? 'Escolher Graphic Template' : s.tpl ? nameOf(L, s.tpl) || 'Não encontrado' : nameOf(L, C.tpl) ? nameOf(L, C.tpl) + ' (de todos)' : 'Escolher template'; };
+  const tplHint = function (L) { if (active()) return 'Você está usando “<span class="qnm">' + esc(C.styles[active()].n) + '</span>”. Escolha um template para usar o seu no lugar.'; const n = L.filter(function (t) { return !t.kit; }).length; return n ? 'Achei ' + n + (n === 1 ? ' Graphic Template' : ' Graphic Templates') + ' no seu Premiere. Salvou outro? Ele aparece aqui sozinho.' : 'Os Graphic Templates que você salvar no Premiere aparecem aqui sozinhos.'; };
+  const findTpl = function (L) { return function (q) { return L.filter(function (t) { return !t.kit && T.plain(t.name).indexOf(q) >= 0; }).slice(0, 60).map(function (t) { return { n: t.name, file: t.file }; }); }; };
   function v2() {
     const s = cur(), L = U.tpls || (U.tpls = FC.library.templates()), P1 = styles();
     return '<div class="pvw"><div class="pvi"><div class="pv ' + (C.vert ? 'v' : '') + '"><div class="box" id="pvb">' + (C.vert ? '<div class="safe" title="Aqui ficam os botões do TikTok. É só um aviso, não aparece no vídeo."></div>' : '') + '<div class="cap" id="pvc"></div></div><div class="nt" id="pvn"' + (far(s) ? '' : ' hidden') + '>Prévia aproximada</div><div class="rt"><button data-a="vert:0" class="' + (C.vert ? '' : 'on') + '">16:9</button><button data-a="vert:1" class="' + (C.vert ? 'on' : '') + '">9:16</button></div></div></div></div>' +
-      '<div>' + (P1.length ? '<h2>Estilo de cada pessoa</h2><div class="r" style="margin-bottom:14px">' + P1.map(chip).join('') + '</div>' : '') + '<h2>Estilos rápidos</h2><div class="r"><button class="chip" data-a="use:">Normal</button>' + FC.quick().map(quick).join('') + '<button class="chip" data-a="newq">+ Novo</button></div><p class="note">Selecione a legenda na timeline e clique no estilo. O lápis edita.</p>' + (U.sty[0] === 'q' ? '<div class="r" style="flex-wrap:nowrap;margin-top:10px"><input class="name" id="qn" value="' + esc(s.n) + '" maxlength="24" aria-label="Nome do estilo"><button class="btn" data-a="delq">Apagar</button></div>' : '') + '</div>' +
-      '<div><h2>Template</h2><button class="pick" id="tplb" data-a="tpls" data-m="tplm">' + esc(tplName(s, L)) + '</button><div id="tplm"></div><div id="tplv"></div>' + (L.length ? '' : '<p class="note">Nenhum template no seu Premiere ainda. Leva 1 minuto para criar o primeiro.</p>') + '<button class="btn" data-a="help:tpl" style="width:100%;margin-top:10px">Como criar o meu template</button></div>' +
+      '<div><h2>Estilos prontos</h2><div class="r">' + FC.quick().map(chip).join('') + '<button class="chip" data-a="newq">+ Novo</button></div><p class="note" id="qnote">' + qnote() + '</p>' + (U.sty[0] !== 'q' ? '' : FC.ready(U.sty) ? '<button class="btn" id="origb" data-a="orig" style="margin-top:10px"' + (edited() ? '' : ' hidden') + '>Voltar ao original</button>' : '<div class="r" style="flex-wrap:nowrap;margin-top:10px"><input class="name" id="qn" value="' + esc(s.n) + '" maxlength="24" aria-label="Nome do estilo"><button class="btn" data-a="delq">Apagar</button></div>') + '</div>' +
+      (P1.length ? '<div><h2>Estilo de cada pessoa</h2><div class="r">' + P1.map(chip).join('') + '</div></div>' : '') +
+      '<div><h2>Template</h2><p class="note hint">' + tplHint(L) + '</p><button class="pick" id="tplb" data-a="tpls" data-m="tplm">' + esc(tplName(s, L)) + '</button><div id="tplm"></div><div id="tplv"></div>' + '<button class="btn" data-a="help:tpl" style="width:100%;margin-top:10px">Como usar meus templates</button></div>' +
       '<div><h2>Texto</h2><div class="ln"><span>Fonte</span><button class="pick" id="fontb" data-a="fonts" data-m="fontm">' + esc(fontName(s)) + '</button></div><div id="fontm"></div><div class="ln"><span>Cor</span>' + sws('col') + '</div><div id="colm"></div>' +
       sl('size', 'Tamanho', s.size) + sl('stroke', 'Contorno', strokeOf(s, tplFor(s))) + '<div class="ln"><span>Cor do contorno</span>' + sws('str') + '</div><div id="strm"></div>' + sl('y', 'Altura', s.y) + '</div>' +
       '<div><h2>Palavra acendendo</h2><div class="ln"><span>Cor</span>' + sws('lit') + '</div><div id="litm"></div></div>' +
@@ -141,32 +151,34 @@
     str: { off: 'A do template', L: ['#000000', '#ffffff'], keys: ['strokeC', 'stroke', 'strokeOn'], get: function (s) { return s.strokeC || ''; }, now: function (s) { return eff(s).strokeC; }, set: function (s, c) { s.strokeC = c; if (c && !strokeOf(s, tplFor(s))) { s.stroke = 30; s.strokeOn = 1; } } }, // sem grossura a cor nao apareceria
     lit: { off: '', L: ['#ffe03d', '#8df0a8', '#8fd8ff', '#ff4d4d', '#ff9ad5'], keys: ['lit'], get: function (s) { return s.lit || ''; }, now: function (s) { return s.lit || '#ffe03d'; }, set: function (s, c) { s.lit = c; } }
   };
+  const near = function (o) { return (C.cores || []).filter(function (x) { return o.L.indexOf(x) < 0; }).slice(0, 4); }; // ultimas usadas, na mesma fileira
   const sws = function (k) {
-    const o = COR[k], c = o.get(cur()), my = c && o.L.indexOf(c) < 0, no = '<button data-a="cor:' + k + ':" class="' + (o.off ? 'tx' : 'no') + (c ? '' : ' on') + '"' + (o.off ? '>' + o.off : ' title="Desligada" aria-label="Sem palavra acendendo">×') + '</button>';
-    return '<div class="sws" data-k="' + k + '">' + (o.off ? '' : no) + o.L.map(function (x) { return '<button data-a="cor:' + k + ':' + x + '" class="' + (c === x ? 'on' : '') + '" style="background:' + x + '" aria-label="Cor ' + x + '"></button>'; }).join('') + '<button data-a="roda:' + k + '" data-m="' + k + 'm" class="wh' + (my ? ' on' : '') + '"' + (my ? ' style="--c:' + c + '"' : '') + ' title="Outra cor" aria-label="Outra cor"></button>' + (o.off ? no : '') + '</div>';
+    const o = COR[k], c = o.get(cur()), N = near(o), my = c && o.L.concat(N).indexOf(c) < 0, no = '<button data-a="cor:' + k + ':" class="' + (o.off ? 'tx' : 'no') + (c ? '' : ' on') + '"' + (o.off ? '>' + o.off : ' title="Desligada" aria-label="Sem palavra acendendo">×') + '</button>';
+    return '<div class="sws" data-k="' + k + '">' + (o.off ? '' : no) + o.L.concat(N).map(function (x, i) { const u = i >= o.L.length; return '<button data-a="cor:' + k + ':' + x + '" class="' + (u ? 'rc ' : '') + (c === x ? 'on' : '') + '" style="background:' + x + '"' + (u ? ' title="Usada há pouco: ' + x.toUpperCase() + '"' : '') + ' aria-label="Cor ' + x + '"></button>'; }).join('') + '<button data-a="roda:' + k + '" data-m="' + k + 'm" class="wh' + (my ? ' on' : '') + '"' + (my ? ' style="--c:' + c + '"' : '') + ' title="Outra cor" aria-label="Outra cor"></button>' + (o.off ? no : '') + '</div>';
   };
   function paintCor(k) {
-    const o = COR[k], s = cur(), c = o.get(s), r = body.querySelector('.sws[data-k="' + k + '"]'); if (!r) return; const w = r.querySelector('.wh'), my = !!c && o.L.indexOf(c) < 0;
+    const o = COR[k], s = cur(), c = o.get(s), r = body.querySelector('.sws[data-k="' + k + '"]'); if (!r) return; const w = r.querySelector('.wh'), my = !!c && o.L.concat(near(o)).indexOf(c) < 0;
     r.querySelectorAll('[data-a^="cor:"]').forEach(function (b) { b.classList.toggle('on', b.dataset.a === 'cor:' + k + ':' + c); }); w.classList.toggle('on', my); if (my) w.style.setProperty('--c', c); else w.style.removeProperty('--c');
     if (k === 'str') { const e = body.querySelector('[data-s=stroke]'), v = strokeOf(s, tplFor(s)); e.value = v; e.style.setProperty('--v', v + '%'); e.nextElementSibling.textContent = v; } if (k === 'col') { const u = body.querySelector('.chip.on u'); if (u) u.style.background = s.color; }
   }
+  function recents(c) { ['col', 'str', 'lit'].forEach(function (k) { const r = body.querySelector('.sws[data-k="' + k + '"]'); if (!r) return; const d = document.createElement('div'); d.innerHTML = sws(k); const n = d.firstChild, b = n.querySelector('[data-a="cor:' + k + ':' + c + '"].rc'); if (b) b.classList.add('new'); r.replaceWith(n); }); }
   // seletor aberto: fechar guarda a cor nas ultimas usadas, Esc volta para a de antes
   let wheel = null; function wheelEnd(back) {
     const w = wheel; wheel = null; if (!w) return; const o = COR[w.k], c = o.get(w.s);
-    if (back) { o.keys.forEach(function (x) { if (w.was[x] === undefined) delete w.s[x]; else w.s[x] = w.was[x]; }); if (w.s === cur()) paintCor(w.k); } else if (c && c !== w.c && o.L.indexOf(c) < 0) C.cores = [c].concat((C.cores || []).filter(function (x) { return x !== c; })).slice(0, 6); FC.saveConfig();
+    if (back) { o.keys.forEach(function (x) { if (w.was[x] === undefined) delete w.s[x]; else w.s[x] = w.was[x]; }); if (w.s === cur()) paintCor(w.k); } else if (c && c !== w.c && o.L.indexOf(c) < 0) C.cores = [c].concat((C.cores || []).filter(function (x) { return x !== c; })).slice(0, 6), recents(c); FC.saveConfig();
   }
   const ownSeg = function () { const o = FC.own(U.sty); return '<div class="seg" id="ownb" style="--n:2;--i:' + (o ? 1 : 0) + '">' + ['Do template', 'Do painel'].map(function (n, i) { return '<button data-a="own:' + i + '" class="' + (o === i ? 'on' : '') + '">' + n + '</button>'; }).join('') + '</div>'; };
   // o que o template ja traz: a previa e os controles partem dele. Contorno: 100 no controle = 30 de grossura
-  const seen = {}; const infoOf = function (f) { if (!f) return {}; if (!seen[f]) { try { seen[f] = window.FC_MOGRT.info(f); } catch (e) { seen[f] = {}; } } return seen[f]; }, tplFor = function (s) { return s.tpl || C.tpl; };
+  const seen = {}; const infoOf = function (f) { if (!f) return {}; if (!seen[f]) { try { seen[f] = window.FC_MOGRT.info(f); } catch (e) { seen[f] = {}; } } return seen[f]; }, tplFor = function (s) { return FC.tplOf(s) || C.tpl; };
   const fontName = function (s) { return s.fontOn ? s.font : 'A do template'; }, strokeOf = function (s, t) { return s.strokeOn || s.stroke ? s.stroke : Math.min(100, Math.round((infoOf(t).stroke || 0) / 0.3)); };
   const eff = function (s) { const t = tplFor(s), I = infoOf(t); return Object.assign({}, s, { font: s.fontOn ? s.font : I.font || s.font, stroke: strokeOf(s, t), color: isCol(s) ? s.color : I.color || '#ffffff', strokeC: s.strokeC || I.strokeC || '#000000', fx: FC.own(U.sty) ? s.fx : [FC.newFx('pop', 1)] }); };
-  function own(v) { const s = cur(); if (FC.own(U.sty) === v) return; s.own = v; FC.saveConfig(); const g = $('ownb'); if (!g) return; g.style.setProperty('--i', v); Array.from(g.children).forEach(function (b, i) { b.classList.toggle('on', i === v); }); $('ownn').hidden = !!v; $('fxs').hidden = !v; }
+  function own(v) { const s = cur(); if (FC.own(U.sty) === v) return; s.own = v; FC.saveConfig(); const g = $('ownb'); if (!g) return; g.style.setProperty('--i', v); Array.from(g.children).forEach(function (b, i) { b.classList.toggle('on', i === v); }); glide(function () { $('ownn').hidden = !!v; $('fxs').hidden = !v; }); if (v) $('fxs').animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 280 }); }
   const GRIP = '<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="2" cy="3" r="1.400"/><circle cx="8" cy="3" r="1.400"/><circle cx="2" cy="8" r="1.400"/><circle cx="8" cy="8" r="1.400"/><circle cx="2" cy="13" r="1.400"/><circle cx="8" cy="13" r="1.400"/></svg>', X = '<svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l8 8M11 3l-8 8"/></svg>';
   // os efeitos do plugin ficam sempre na lista (a chave liga e desliga); so preset adicionado pela pessoa pode sair dela
   const whole = function (s) { s.fx = s.fx.filter(function (f) { return FX[f.k]; }); Object.keys(FX).forEach(function (k) { if (!s.fx.some(function (f) { return f.k === k; })) s.fx.push(FC.newFx(k, 0)); }); return s; };
   const fxs = function (s) { return whole(s).fx.map(function (f, i) { const d = FX[f.k], on = U.open === i, n = esc(d ? d.n : f.k); return '<div class="fx ' + (on ? 'on ' : '') + (f.on ? '' : 'off') + '"><div class="fxh"><button class="grip" data-g="' + i + '" title="Arraste para mudar a ordem" aria-label="Mudar a posição de ' + n + '">' + GRIP + '</button>' + ('<button class="fxn" data-a="fxo:' + i + '" aria-expanded="' + on + '"><span>' + n + '</span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 2l4 4-4 4"/></svg></button>') + '<button class="sw" data-a="fxt:' + i + '" aria-pressed="' + !!f.on + '" aria-label="Ligar ' + n + '"><i></i></button></div>' + (d ? '<div class="fb" style="height:' + (on ? 'auto' : '0') + '"><div class="fi">' + d.p.map(function (x, j) { return sl('fx:' + i + ':' + j, x[0], f.p[j]); }).join('') + '</div></div>' : '') + '</div>'; }).join(''); };
   function paintFx(quiet) { $('fxs').innerHTML = fxs(cur()); if (quiet) $('fxs').querySelectorAll('.fx').forEach(function (e) { e.style.animation = 'none'; }); $('pvn').hidden = !far(cur()); }
-  let tplT = 0; function tplView() { const b = $('tplv'), s = cur(); if (!b) return; clearTimeout(tplT); const T0 = s.tpl || C.tpl; if (!T0) { b.innerHTML = ''; return; } const same = !!infoOf(T0).font; tplT = setTimeout(function () { const u = same ? '' : FC.library.thumb(T0); /* a previa de cima ja mostra este template; so o do After Effects, que nao da para ler, mostra o video dele */ if ($('tplv') !== b) return; b.innerHTML = (!u ? '' : /\.mp4$/.test(u) ? '<video class="tplv" src="' + esc(u) + '" autoplay loop muted></video>' : '<img class="tplv" alt="" src="' + esc(u) + '">') + '<p class="tplnote">' + 'O que você não mudar aqui fica como está no template. O arquivo original nunca é alterado.</p>'; }, 60); }
+  let tplT = 0; function tplView() { const b = $('tplv'), s = cur(); if (!b) return; clearTimeout(tplT); const T0 = tplFor(s); if (!T0) { b.innerHTML = ''; b._h = ''; return; } const same = !!infoOf(T0).font; tplT = setTimeout(function () { const u = same ? '' : FC.library.thumb(T0); /* a previa de cima ja mostra este template; so o do After Effects, que nao da para ler, mostra o video dele */ if ($('tplv') !== b) return; const h = (!u ? '' : /\.mp4$/.test(u) ? '<video class="tplv" src="' + esc(u) + '" autoplay loop muted></video>' : '<img class="tplv" alt="" src="' + esc(u) + '">') + '<p class="tplnote">' + 'O que você não mudar aqui fica como está no template. O arquivo original nunca é alterado.</p>'; if (b._h !== h) glide(function () { b._h = h; b.innerHTML = h; }); }, 60); }
   // listas com busca (preset, template, fonte): fecham no X, no Esc, clicando fora ou de novo no botao
   const MENUS = ['tplm', 'fontm', 'colm', 'strm', 'litm'], opened = function (id) { const m = $(id); return m && m.querySelector('.menu:not(.shutm)'); };
   function closeMenus(focus) {
@@ -178,17 +190,36 @@
   // ---------- desenho ----------
   function draw(cls) {
     const o = body.querySelector('.view'), y = o && !cls ? o.scrollTop : 0;
+    const ft0 = !!body.querySelector('.foot');
     body.innerHTML = '<div class="view ' + (cls || '') + '" data-tab="' + U.tab + '">' + [v0, v1, v2][U.tab]() + '</div><div id="ft">' + foot() + '</div>';
+    const ft1 = body.querySelector('.foot'); if (ft1 && !ft0) ft1.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' });
     if (!cls) body.querySelectorAll('.fx,.done,.get').forEach(function (e) { e.style.animation = 'none'; });
     if (U.tab === 1) list(!!cls); if (U.tab === 2) tplView(); if (y) body.querySelector('.view').scrollTop = y; pin();
   }
-  function foot() { return U.put ? '<div class="foot"><button class="btn" data-a="noput" id="putb">' + putText() + '</button></div>' : U.job && U.job.voz && U.tab ? '<div class="foot"><button class="btn" data-a="cancel">Separando as vozes · Cancelar</button></div>' : FC.timeline.ready && !U.job && P.falas.length && U.tab ? '<div class="foot"><button class="btn p" data-a="apply">Aplicar na timeline</button></div>' : ''; }
-  function putText() { return U.put.quick ? 'Trocando o estilo' : U.put.n ? 'Aplicando ' + U.put.n + ' de ' + U.put.of + ' · Cancelar' : 'Preparando as legendas'; }
+  // o que mudou de lugar desliza ate la, em vez de pular
+  function glide(fn) {
+    const top = function () { return Array.from(body.querySelector('.view').children).map(function (e) { return e.offsetHeight ? e.getBoundingClientRect().top : null; }); }, was = top(); Array.from(body.querySelector('.view').children).forEach(function (e) { if (e._g) { e._g.cancel(); e._g = null; } }); fn(); const now = top();
+    Array.from(body.querySelector('.view').children).forEach(function (e, i) { const d = was[i] - now[i]; if (was[i] === null || now[i] === null || !d || e.classList.contains('pvw')) return; e._g = e.animate([{ transform: 'translateY(' + d + 'px)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' }); });
+  }
+  let born = 0;
+  function restyle() { // troca de estilo sem refazer a tela: a previa funde e os botoes acendem aos poucos
+    const v = body.querySelector('.view'), t = document.createElement('div'), c = $('pvc'), g = c.cloneNode(true), on = {}; t.innerHTML = v2(); if (t.children.length !== v.children.length) { draw(); return; }
+    v.querySelectorAll('.chip').forEach(function (b) { on[b.dataset.a] = b.classList.contains('on'); }); const foc = document.activeElement && document.activeElement.dataset.a, tv = $('tplv').innerHTML, seg = $('ownb').style.getPropertyValue('--i');
+    const B = Array.from(t.querySelectorAll('.chip')), to = B.map(function (b) { return b.classList.contains('on'); }), o = t.querySelector('#ownb'), i1 = o.style.getPropertyValue('--i');
+    B.forEach(function (b) { b.classList.toggle('on', !!on[b.dataset.a]); }); o.style.setProperty('--i', seg); t.querySelectorAll('.fx').forEach(function (e) { e.style.animation = 'none'; }); t.querySelector('#tplv').innerHTML = tv;
+    glide(function () { Array.from(t.children).forEach(function (n, i) { if (i) v.children[i].replaceWith(n); }); });
+    B.forEach(function (b, i) { b.classList.toggle('on', to[i]); }); o.style.setProperty('--i', i1); $('pvn').hidden = !far(cur());
+    if (foc) { const f = v.querySelector('[data-a="' + foc + '"]'); if (f) f.focus({ preventScroll: true }); }
+    g.removeAttribute('id'); c.parentNode.appendChild(g); g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 }).onfinish = function () { g.remove(); }; c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 }); born = performance.now();
+    $('ft').innerHTML = foot(); tplView(); pin();
+  }
+  function foot() { return U.put ? '<div class="foot"><button class="btn" data-a="noput" id="putb">' + putText() + '</button></div>' : U.job && U.job.voz && U.tab ? '<div class="foot"><button class="btn" data-a="cancel">Separando as vozes · Cancelar</button></div>' : FC.timeline.ready && !U.job && P.falas.length && U.tab ? '<div class="foot"><button class="btn p" data-a="apply">' + (active() ? 'Aplicar com “' + esc(C.styles[active()].n) + '”' : 'Aplicar na timeline') + '</button></div>' : ''; }
+  function putText() { return U.put.n ? 'Aplicando ' + U.put.n + ' de ' + U.put.of + ' · Cancelar' : 'Preparando as legendas'; }
   function go(i) { if (i === U.tab) return; const d = i > U.tab ? 'vl' : 'vr'; U.tab = i; U.open = -1; $('tabs').style.setProperty('--i', i); Array.from($('tabs').children).forEach(function (b, j) { b.classList.toggle('on', i === j); }); draw(d); }
   let tt = 0; function toast(m, act, fn) { const s = $('toast').firstChild; s.textContent = m; if (act) { const b = document.createElement('button'); b.textContent = act; b.addEventListener('click', function () { $('toast').classList.remove('on'); fn(); }); s.appendChild(b); } $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { $('toast').classList.remove('on'); }, act ? 6000 : 2400); }
   (function tick(now) { // previa ao vivo
     const e = $('pvc'), b = $('pvb');
-    if (e && !document.hidden) { const s = eff(cur()), W = b.clientWidth * (C.vert ? 1.25 : 0.7 + 0.3 * Math.min(1, b.clientHeight / FULL)); FC.preview.put(e, T.show(TEXT[U.sty] || 'Tem um só.', Object.assign(opts(), { punc: C.punc || /!/.test(TEXT[U.sty] || '') })), s, W, C.vert ? 92 : 118); e.style.bottom = C.vert ? s.y * 0.6 + 22 + '%' : s.y * 0.8 + '%'; e.style.left = e.style.right = C.vert ? '18%' : '4%'; /* no meio da tela, sem encostar nos botoes do TikTok */ FC.preview.move(e, s, now / 1000 % 2.4, now / 1000); }
+    if (e && !document.hidden) { const s = eff(cur()), W = b.clientWidth * (C.vert ? 1.25 : 0.7 + 0.3 * Math.min(1, b.clientHeight / FULL)); FC.preview.put(e, T.show(TEXT[U.sty] || 'Tem um só.', Object.assign(opts(), { punc: C.punc || /!/.test(TEXT[U.sty] || '') })), s, W, C.vert ? 92 : 118); e.style.bottom = C.vert ? s.y * 0.6 + 22 + '%' : s.y * 0.8 + '%'; e.style.left = e.style.right = C.vert ? '18%' : '4%'; /* no meio da tela, sem encostar nos botoes do TikTok */ FC.preview.move(e, s, Math.max(0, now - born) / 1000 % 2.4, now / 1000); }
     requestAnimationFrame(tick);
   })(0);
 
@@ -226,14 +257,14 @@
   }
   const big = function (m) { return m.charAt(0).toUpperCase() + m.slice(1); };
   function names(one) { // one: a faixa e uma so e a duvida e apenas qual som do video tocar
-    yes = null; if (one) { const t = shot.tracks[0]; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who"><b>Qual é o som dessa faixa?</b><p>O vídeo tem vários sons e não deu para saber qual é este. Só desta vez.</p><div class="trk ear solo"><em>' + t.id + '</em><span>' + esc(who(t.id).n) + '</span><button class="ic" data-a="ear:' + t.id + '" title="Ouvir um pedaço" aria-label="Ouvir a faixa ' + t.id + '">' + PLAY + '</button></div>' + which(t) + '<div class="r"><button class="btn p" data-a="named">Transcrever</button><button class="btn" data-a="close">Agora não</button></div></div></div>'; return; }
+    yes = null; if (one) { const t = shot.tracks[0]; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who"><b>Qual é o som dessa faixa?</b><p>O vídeo tem vários sons e não deu para saber qual é este. Só desta vez.</p><div class="trk ear solo"><em>' + t.id + '</em><span>' + (plainName(t.id) ? '' : esc(who(t.id).n)) + '</span><button class="ic" data-a="ear:' + t.id + '" title="Ouvir um pedaço" aria-label="Ouvir a faixa ' + t.id + '">' + PLAY + '</button></div>' + which(t) + '<div class="r"><button class="btn p" data-a="named">Transcrever</button><button class="btn" data-a="close">Agora não</button></div></div></div>'; return; }
     over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who"><b>Quem fala em cada faixa?</b><p>Só desta vez. Marque a sua como “Sou eu” e ele aprende a sua voz. A do jogo fica em “Ignorar”.</p>' + shot.tracks.map(function (t) { return trk(t.id, true) + which(t); }).join('') + '<div class="r"><button class="btn p" data-a="named">Transcrever</button><button class="btn" data-a="close">Agora não</button></div></div></div>';
   }
   // o video tem varios sons e nao da para saber qual esta nesta faixa: a pessoa ouve e escolhe
   function which(t) { const g = t.clips.find(function (c) { return c.guess; }); if (!g) return ''; let o = ''; for (let i = 0; i < g.n; i++) o += '<option value="' + i + '"' + (i === g.st ? ' selected' : '') + '>Som ' + (i + 1) + ' do vídeo</option>'; return '<label class="snd"><span>Ouça e escolha o som certo</span><select data-w="' + t.id + '" aria-label="Som da faixa ' + t.id + '">' + o + '</select></label>'; }
   function trk(id, ear) { const t = who(id); return '<div class="trk ' + (t.on ? '' : 'off') + (ear ? ' ear' : '') + '"><em>' + id + '</em><input data-n="' + id + '" value="' + esc(t.n) + '" maxlength="24" aria-label="Nome da faixa ' + id + '">' + (ear ? '<button class="ic" data-a="ear:' + id + '" title="Ouvir um pedaço" aria-label="Ouvir a faixa ' + id + '">' + PLAY + '</button>' : '') + '<select data-o="' + id + '" aria-label="Uso da faixa ' + id + '">' + [[2, 'Sou eu'], [1, 'Uma pessoa'], [3, 'Várias pessoas'], [0, 'Ignorar']].map(function (o) { return '<option value="' + o[0] + '"' + (t.on === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>'; }
   async function start(plan) {
-    const old = P.falas, me = U.job = { stop: false, h: null, wait: true }; U.pct = 0; U.last = null; U.sel = ''; P.falas = []; draw(); const t0 = Date.now();
+    P.flush(); P.hold = true; const old = P.falas, me = U.job = { stop: false, h: null, wait: true }; U.pct = 0; U.last = null; U.sel = ''; P.falas = []; draw(); const t0 = Date.now();
     try {
       const halt = function () { if (me.stop) throw new Error('cancelado'); }, one = plan.tracks.length === 1, kind = function (id) { return C.tracks[id].on || (one ? 1 : 0); }, on = plan.tracks.filter(function (t) { return kind(t.id); }); // escolheu so ela: vale mesmo estando em Ignorar
       if (!on.length) throw new Error('todas as faixas desse trecho estão em Ignorar');
@@ -245,10 +276,10 @@
       me.h = E.transcribe({ tracks: use, from: cap.from, to: cap.to, glossary: G.get() }, function (F) { me.wait = false; mark(F); const none = !P.falas.length; P.falas = F; if (U.tab === 1) { if (none) draw(); else list(true); } }, function (x) { U.pct = x; me.wait = false; prog(); });
       const r = await me.h.p; mark(r.falas); let F = r.falas;
       if (many.length && F.some(function (f) { return kind(f.tr) === 3; })) { me.voz = true; prog(); try { F = await split(F, many, ears, !mine, halt); } catch (e) { halt(); FC.log('vozes', why(e)); notice('Não deu para separar as vozes', big(why(e)) + '. O texto saiu normal, e você pode trocar quem falou na aba Falas.'); } }
-      const by = {}; F.forEach(function (f) { (by[f.tr] = by[f.tr] || []).push(f); f.c = f.tr; delete f.tr; }); r.falas = F; P.falas = F; P.flush(); if (mine) known(mine.id, by, ears);
+      const by = {}; F.forEach(function (f) { (by[f.tr] = by[f.tr] || []).push(f); f.c = f.tr; delete f.tr; }); r.falas = F; P.hold = false; P.range = [plan.from, plan.to]; P.falas = F; P.flush(); if (mine) known(mine.id, by, ears);
       U.last = { n: r.falas.length, sec: (Date.now() - t0) / 1000 }; U.job = null; if (plan.none) notice('Uma parte ficou de fora', 'Nesse trecho tem uma sequência dentro de outra, e eu ainda não ouço a de dentro. Abra ela e transcreva lá.'); if (!r.falas.length) toast('Não achei fala nesse som'); else { if (U.tab === 0) go(1); if (C.direct && FC.timeline.ready) setTimeout(function () { if (!over.innerHTML) apply(); }, 450); }
     } catch (e) {
-      U.job = null; P.falas = old; const m = why(e); if (m === 'cancelado') toast('Transcrição cancelada'); else { FC.log('transcrever', m); notice('Não deu para transcrever', big(m) + '.'); }
+      U.job = null; P.hold = false; P.falas = old; const m = why(e); if (m === 'cancelado') toast('Transcrição cancelada'); else { FC.log('transcrever', m); notice('Não deu para transcrever', big(m) + '.'); }
     }
     draw();
   }
@@ -256,30 +287,39 @@
   let heard = {}; // assinatura de cada fala, para aprender quando a pessoa corrige
   async function split(F, many, ears, me, halt) {
     const used = {}; F.forEach(function (f) { used[f.w] = 1; }); heard = {};
-    Object.keys(C.folks).forEach(function (k) { if (C.folks[k].auto && k !== 'EU' && !used[k]) drop(k); }); // vozes sem nome de outro trecho
+    const stale = Object.keys(C.folks).filter(function (k) { return C.folks[k].auto && k !== 'EU' && !used[k]; }); // vozes sem nome de outro trecho: nao contam aqui
     for (const t of many) {
-      const K = {}; Object.keys(C.folks).forEach(function (k) { const v = (k !== 'EU' || me) && FC.voice.print(k); if (v) K[k] = v; });
-      const L = F.filter(function (f) { return f.tr === t.id && !f.wm; }), r = await ears[t.id].solve(L, K, halt); halt();
+      const K = {}; Object.keys(C.folks).forEach(function (k) { const v = (k !== 'EU' || me) && stale.indexOf(k) < 0 && FC.voice.print(k); if (v) K[k] = v; });
+      const L = F.filter(function (f) { return f.tr === t.id && !f.wm; }), r = await until(ears[t.id].solve(L, K, halt), halt); halt();
       const ids = r.fresh.map(function (v) { const k = 'P' + newId(); who(k); FC.voice.learn(k, v); return k; });
       r.falas.forEach(function (f) { if (f.w[0] === '+') f.w = ids[+f.w.slice(1)]; if (!f.id) f.id = newId(); if (f.v) heard[f.id] = f.v; delete f.v; });
       F = F.filter(function (f) { return L.indexOf(f) < 0; }).concat(r.falas).sort(function (a, b) { return a.a - b.a; });
       FC.log('vozes', t.id, 'novas ' + ids.length, 'conhecidas ' + Object.keys(K).length, 'duvidas ' + r.falas.filter(function (f) { return f.wd; }).length + '/' + r.falas.length);
     }
-    FC.saveConfig(); return F;
+    stale.forEach(function (k) { FC.voice.forget(k); C.folks[k].off = 1; }); FC.saveConfig(); return F; // nome e estilo ficam: falas de outro projeto usam
   }
+  // cancelar vale na hora, mesmo no meio de um download
+  function until(p, halt) { return new Promise(function (ok, no) { const t = setInterval(function () { try { halt(); } catch (e) { clearInterval(t); no(e); } }, 100); p.then(function (v) { clearInterval(t); ok(v); }, function (e) { clearInterval(t); no(e); }); }); }
   const asked = {}; // faixas em que a pessoa preferiu trocar so a fala
   function alone(id) { const k = 'P' + newId(); who(k); A.who(id, k); FC.saveConfig(); const i = node(id) && node(id).querySelector('input.name'); if (i) { i.focus(); i.select(); } }
   // separa as vozes de uma faixa ja transcrita: ouve so o som de novo, o texto fica
   async function apart(c) {
     if (U.job) return; const of = function (f) { return f.c || f.w; }, mine = P.falas.filter(function (f) { return of(f) === c; }); if (!mine.length) return;
-    snap(); const old = back, was = C.tracks[c].on, me = U.job = { stop: false, h: null, wait: false, voz: true }, halt = function () { if (me.stop) throw new Error('cancelado'); }; U.sel = ''; draw(); let bad = '';
+    snap(); const old = back, t0 = C.tracks[c], was = [t0.on, t0.ask], before = Object.keys(C.folks), me = U.job = { stop: false, h: null, wait: false, voz: true }, halt = function () { if (me.stop) throw new Error('cancelado'); };
+    const revert = old.more = function () { t0.on = was[0]; if (was[1]) t0.ask = was[1]; Object.keys(C.folks).forEach(function (k) { if (before.indexOf(k) < 0) drop(k); }); FC.saveConfig(); };
+    P.flush(); P.hold = true; U.sel = ''; draw(); let bad = '', n = 0;
     try {
       const s = await FC.timeline.scan([Math.max(0, mine[0].a - 1), Math.max.apply(null, mine.map(function (f) { return f.b; })) + 1]), t = s.tracks.filter(function (x) { return x.id === c; }); if (!t.length) throw new Error('não achei mais o som dessa faixa na timeline'); halt();
       const cap = await FC.timeline.capture({ from: s.from, to: s.to, tracks: t }, halt), ears = {}; ears[c] = FC.voice.ear(cap.tracks[0]); halt();
       P.falas.forEach(function (f) { f.tr = of(f); }); const F = await split(P.falas, cap.tracks, ears, !P.falas.some(function (f) { return f.w === 'EU' && f.tr !== c; }), halt); F.forEach(function (f) { f.c = f.tr; delete f.tr; });
-      C.tracks[c].on = 3; delete C.tracks[c].ask; FC.saveConfig(); P.falas = F;
-    } catch (e) { bad = why(e); C.tracks[c].on = was; if (P.name === old.file) P.falas = old.falas; back = null; }
-    U.job = null; draw(); if (!bad) { const n = Object.keys(P.falas.reduce(function (o, f) { if (f.c === c) o[f.w] = 1; return o; }, {})).length; toast(n > 1 ? n + ' vozes separadas' : 'Só ouvi uma voz nessa faixa', 'Desfazer', undo); } else if (bad === 'cancelado') toast('Separação cancelada'); else { FC.log('separar vozes', bad); notice('Não deu para separar as vozes', big(bad) + '. Nada mudou nas falas.'); }
+      const time = {}; F.forEach(function (f) { if (f.c === c) time[f.w] = (time[f.w] || 0) + f.b - f.a; }); const W = Object.keys(time).sort(function (a, b) { return time[b] - time[a]; }); n = W.length;
+      if (n > 1) { // quem mais fala herda o nome e o estilo que a faixa tinha
+        const k = W[0]; if (before.indexOf(k) < 0) { C.styles[k] = JSON.parse(JSON.stringify(C.styles[c])); if (!plainName(c)) C.folks[k] = { n: t0.n }; }
+        t0.on = 3; delete t0.ask; FC.saveConfig(); P.falas = F;
+      }
+    } catch (e) { bad = why(e); }
+    if (bad || n < 2) { revert(); back = null; P.falas = old.falas; }
+    U.job = null; P.hold = false; P.save(); draw(); if (!bad) { if (n > 1) toast(n + ' vozes separadas', 'Desfazer', undo); else toast('Só ouvi uma voz nessa faixa. Nada mudou'); } else if (bad === 'cancelado') toast('Separação cancelada'); else { FC.log('separar vozes', bad); notice('Não deu para separar as vozes', big(bad) + '. Nada mudou nas falas.'); }
   }
   function drop(k) { delete C.folks[k]; delete C.styles[k]; FC.voice.forget(k); }
   // a faixa "Sou eu" ensina a voz da pessoa. Se de repente nao parece a voz dela, avisa: as faixas podem ter trocado
@@ -296,42 +336,33 @@
   function prog() { const f = body.querySelector('.go .fill'); if (f) { f.style.transform = 'scaleX(' + U.pct + ')'; $('gon').textContent = goText(); } }
 
   // ---------- por na timeline ----------
-  const tplOf = function (w, k, ok) { const q = C.styles[k]; return (q && ok[q.tpl] && q.tpl) || (C.styles[w] || {}).tpl || C.tpl || ''; }; // template do estilo rapido sumiu: vale o da pessoa
-  // cor de cada pessoa: branco = a cor que o template ja tem. Quem tem template so seu fica com a cor dele.
+  // ou o estilo pronto inteiro, ou o template da pessoa: nunca um em cima do outro
+  const tplOf = function (w, k, ok) { if (C.styles[k]) return FC.tplOf(C.styles[k]); const t = (C.styles[w] || {}).tpl || C.tpl || ''; return !ok[t] && active() ? FC.tplOf({ kit: 'Viral' }) : t; }; // fala tirada do pronto por quem nao tem template: Viral simples
+  // nos prontos a legenda comprida encolhe ate caber no quadro
+  let pen = null;
+  async function fit(list) {
+    const L = list.filter(function (c) { return FC.library.kit(c.tpl); }); if (!L.length) return; const F = await FC.timeline.frame(); pen = pen || document.createElement('canvas').getContext('2d'); const ready = {};
+    for (const c of L) {
+      const I = infoOf(c.tpl), name = c.face || I.font, css = '100px ' + FC.library.face(name); if (!ready[name]) { try { await document.fonts.load(css); } catch (e) {} ready[name] = 1; }
+      pen.font = css; const wide = pen.measureText(c.t).width / 100 * I.line * I.h / 1.25 * c.size, room = Math.min(I.w, F[0]) * 0.92; if (wide > room) c.size *= room / wide;
+    }
+  }
   async function build(ok) { // as legendas, com tudo o que cada uma precisa
     const PS = {}; for (const k of Object.keys(C.styles)) { const s = C.styles[k]; if (s.fontOn && !PS[s.font]) PS[s.font] = await FC.library.psName(s.font); }
-    const list = T.captions(P.falas, opts()).map(function (c) { const k = C.styles[c.q] ? c.q : c.w, s = C.styles[k]; return { a: c.a, b: c.b, t: c.t, l: c.l, up: c.l, w: c.w, ws: c.ws, tpl: tplOf(c.w, c.q, ok), color: isCol(s) ? s.color : '', ks: c.ks, lit: s.lit || '', size: s.size / 46, lift: (s.y - 20) * 0.008, font: s.fontOn ? PS[s.font] : '', stroke: s.strokeOn || s.stroke ? s.stroke * 0.3 : undefined, strokeC: s.strokeC || '', fx: FC.own(k) ? s.fx.filter(function (x) { return FX[x.k]; }).map(function (x) { return { k: x.k, on: x.on, p: x.p }; }) : null }; });
+    const list = T.captions(P.falas, opts()).map(function (c) { const k = C.styles[c.q] ? c.q : c.w, s = C.styles[k]; return { a: c.a, b: c.b, t: c.t, l: c.l, up: c.l, w: c.w, ws: c.ws, tpl: tplOf(c.w, c.q, ok), face: s.fontOn ? s.font : '', color: isCol(s) ? s.color : '', ks: c.ks, lit: s.lit || '', size: s.size / 46, lift: (s.y - 20) * 0.008, font: s.fontOn ? PS[s.font] : '', stroke: s.strokeOn || s.stroke ? s.stroke * 0.3 : undefined, strokeC: s.strokeC || '', fx: FC.own(k) ? s.fx.filter(function (x) { return FX[x.k]; }).map(function (x) { return { k: x.k, on: x.on, p: x.p }; }) : null }; });
     const W = []; list.forEach(function (c) { if (W.indexOf(c.w) < 0) W.push(c.w); }); if (W.length < 6) list.forEach(function (c) { c.l = W.indexOf(c.w); }); // uma faixa para cada pessoa: da para selecionar e pintar todas dela de uma vez
-    return list;
+    await fit(list); return list;
   }
   const have = function () { const L = U.tpls = FC.library.templates(), ok = {}; L.forEach(function (t) { ok[t.file] = 1; }); return ok; };
-  // estilo rapido so nas legendas selecionadas na timeline. Nada sai de la antes de tudo conferido
-  async function use(k) {
-    if (U.put) return; if (U.job) { toast('Espere a transcrição terminar'); return; } const me = U.put = { n: 0, of: 1, stop: false, quick: 1 }, old = []; let gone = 0; $('ft').innerHTML = foot();
-    try {
-      const R = await FC.timeline.picked(), name = k ? C.styles[k].n : 'Normal'; if (!R.length) { toast(k ? 'Selecione a legenda na timeline e clique em “' + name + '”' : 'Selecione a legenda na timeline e clique em Normal'); return; }
-      P.falas.forEach(function (f) { who(f.w); }); const ok = have(), near = function (x, y) { return Math.abs(x - y) < 0.03; }, base = P.put ? P.put.base : -1;
-      const find = function (L) { return R.map(function (r) { const M = L.filter(function (c) { return near(c.a, r.a) && near(c.b, r.b); }); return M.find(function (c) { return base + c.l === r.l && FC.timeline.title(c) === r.n; }) || M.find(function (c) { return FC.timeline.title(c) === r.n; }); }); };
-      const was = find(await build(ok)); let now = [];
-      if (was.every(Boolean)) { was.forEach(function (c) { c.ws.forEach(function (w) { old.push([w, w.q]); w.q = k; }); }); now = find(await build(ok)); }
-      if (!now.length || !now.every(Boolean)) { back(); notice('Essa legenda mudou depois de aplicada', 'O texto ou as opções não são mais os mesmos da timeline. Clique em Aplicar na timeline para atualizar e tente de novo.'); return; }
-      if (now.some(function (c) { return !ok[c.tpl]; })) { back(); notice('Falta escolher o template', 'Não achei o template dessa legenda. Escolha um na aba Estilo.'); return; }
-      me.of = now.length; const list = now.map(function (c, i) { return Object.assign({}, c, { l: R[i].l }); }); P.save();
-      gone = await FC.timeline.drop(R.map(function (r) { return r.row; }));
-      await FC.timeline.put(list, function (x, n) { me.n = n; const b = $('putb'); if (b) b.textContent = putText(); }, null, 0);
-      if (P.put) { const L = P.put.L.filter(function (x) { return !R.some(function (r) { return base + x.l === r.l && near(x.a, r.a); }); }); P.put = { base: base, L: L.concat(FC.timeline.mark(now, base).L) }; }
-      FC.timeline.repick(R); toast(now.length === 1 ? 'Legenda em “' + name + '”' : now.length + ' legendas em “' + name + '”');
-    } catch (e) { if (!gone) back(); FC.log('estilo rapido', why(e)); notice('Não deu para trocar o estilo', big(why(e)) + '.' + (gone ? ' Clique em Aplicar na timeline para colocar de volta o que faltou.' : ' Nada mudou na sua timeline.')); }
-    finally { U.put = null; if (U.tab === 1) draw(); else $('ft').innerHTML = foot(); }
-    function back() { old.forEach(function (o) { if (o[1] === undefined) delete o[0].q; else o[0].q = o[1]; }); P.save(); }
-  }
   async function apply() {
     if (U.put || U.job || !P.falas.length) return; const ok = have(), L = U.tpls;
     if (!L.length) { A.help('tpl'); return; }
-    const miss = {}; P.falas.forEach(function (f) { who(f.w); f.ws.forEach(function (w) { if (!ok[tplOf(f.w, T.q(f, w), ok)]) miss[f.w] = 1; }); });
+    const miss = {}, kits = {}; let lost = ''; P.falas.forEach(function (f) { who(f.w); f.ws.forEach(function (w) { const q = T.q(f, w, active(), hasQ), t = tplOf(f.w, q, ok), s = C.styles[q]; if (!ok[t]) { if (s) lost = s.n; else miss[f.w] = 1; } else if (FC.library.kit(t) && !(s || C.styles[f.w]).fontOn) kits[t] = 1; }); });
+    if (lost) { notice('O estilo “' + lost + '” ficou sem template', 'O arquivo dele saiu da pasta do Premiere. Escolha outro estilo na aba Estilo.'); return; }
     if (Object.keys(miss).length) { choose(L, Object.keys(miss)); return; }
+    for (const t of Object.keys(kits)) if (!await hasFont(t)) { const n = FC.library.kit(t)[0]; ask('Instalar a fonte ' + n + '?', 'O estilo usa ela. É de uso livre e entra só no seu usuário do Windows. Se a legenda sair com outra fonte, feche e abra o Premiere uma vez.', 'Instalar e aplicar', async function () { try { await FC.library.need(t); U.fonts = null; fontOk[t] = 1; } catch (e) { FC.log('fonte', why(e)); notice('Não deu para instalar a fonte', big(why(e)) + '.'); return; } apply(); }); return; }
     const list = await build(ok); if (!list.length) { toast('Não tem texto para aplicar'); return; }
-    const from = list[0].a, to = list.reduce(function (m, c) { return Math.max(m, c.b); }, 0);
+    const Z = P.range || [1e9, 0], from = Math.min(Z[0], list[0].a), to = list.reduce(function (m, c) { return Math.max(m, c.b); }, Z[1]);
     try {
       const D = await FC.timeline.diff(list, P.put, from, to), n = D.has, m = Math.max(D.list.length, D.out.length);
       if (n && !m) { toast('Já está tudo igual na timeline'); return; }
@@ -345,7 +376,7 @@
       const base = D ? P.put.base : undefined; P.put = null; if (D) await FC.timeline.drop(D.out); else if (swap) await FC.timeline.remove(from, to);
       const r = D && !D.list.length ? { count: 0, base: base } : await FC.timeline.put(D ? D.list : list, function (x, n) { me.n = n; const b = $('putb'); if (b) b.textContent = putText(); }, function (n) { if (me.stop) { const e = new Error('cancelado'); e.count = n; throw e; } }, base);
       P.put = FC.timeline.mark(list, r.base);
-      toast(r.count + (r.count === 1 ? ' legenda' : ' legendas') + ' em ' + sec((Date.now() - t0) / 1000) + ' segundos', 'Tirar', function () { off(from, to); });
+      toast(r.count + (r.count === 1 ? ' legenda' : ' legendas') + ' em ' + sec((Date.now() - t0) / 1000) + ' segundos', D ? undefined : 'Tirar', function () { off(from, to); });
     } catch (e) {
       const n = e.count || 0; if (why(e) === 'cancelado') { if (n) toast('Parou com ' + n + ' na timeline', 'Tirar', function () { off(from, to); }); else toast('Cancelado'); }
       else { FC.log('aplicar', why(e)); notice('Não deu para aplicar', big(why(e)) + '.' + (n ? ' ' + n + ' já entraram na timeline.' : ' Nada mudou na sua timeline.')); }
@@ -354,16 +385,14 @@
   }
   async function off(from, to) { try { const n = await FC.timeline.remove(from, to); toast(n + (n === 1 ? ' legenda tirada' : ' legendas tiradas')); } catch (e) { notice('Não deu para tirar', big(why(e)) + '.'); } }
   function choose(L, ids) {
-    yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who"><b>Qual template usar?</b><p>São os do seu Premiere. Vale para todo mundo. Dá para mudar por pessoa na aba Estilo.</p><div id="tls"></div><button class="btn" data-a="close" style="margin-top:12px">Agora não</button></div></div>'; over.querySelector('.who').insertAdjacentHTML('beforeend', '<button class="btn" data-a="help:tpl" style="margin-top:8px">Como criar o meu</button>'); menu($('tls'), 'Buscar template', findTpl(L), function (x) { useTpl(x.file); }); choose.ids = ids; choose.L = L;
+    yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who"><b>Qual estilo usar?</b><p>Primeiro os prontos, depois os Graphic Templates do seu Premiere. Dá para trocar quando quiser na aba Estilo.</p><div id="tls"></div><button class="btn" data-a="close" style="margin-top:12px">Agora não</button></div></div>'; over.querySelector('.who').insertAdjacentHTML('beforeend', '<button class="btn" data-a="help:tpl" style="margin-top:8px">Como usar meus templates</button>'); const own = findTpl(L); menu($('tls'), 'Buscar', function (q) { return FC.quick().filter(function (k) { return T.plain(C.styles[k].n).indexOf(q) >= 0; }).map(function (k) { return { n: C.styles[k].n, kit: k, s: 'pronto' }; }).concat(own(q)); }, useTpl); choose.ids = ids; choose.L = L;
   }
 
-  // template do plugin: fonte que falta e palavra acendendo ja vem prontas
-  async function pick(f, L, then) {
-    const k = FC.library.kit(f), go = function () { if (k) L.forEach(function (x) { const s = C.styles[x]; if (s && !s.lit) s.lit = '#ffe03d'; }); then(); }; if (!k) { go(); return; }
-    const F = await FC.library.fonts(); if (F.some(function (n) { return n.toLowerCase().replace(/ regular$/, '') === k[0].toLowerCase(); })) { go(); return; }
-    ask('Instalar a fonte ' + k[0] + '?', 'Este template usa ela. É de uso livre e entra só no seu usuário do Windows.', 'Instalar', async function () { try { await FC.library.need(f); U.fonts = null; go(); notice('Fonte instalada', 'Se a legenda sair com outra fonte, feche e abra o Premiere uma vez.'); } catch (e) { FC.log('fonte', why(e)); notice('Não deu para instalar a fonte', big(why(e)) + '.'); } });
+  const fontOk = {}; async function hasFont(t) { if (fontOk[t]) return true; const k = FC.library.kit(t)[0].toLowerCase(), F = await FC.library.fonts(); return (fontOk[t] = F.some(function (n) { return n.toLowerCase().replace(/ regular$/, '') === k; })); }
+  function useTpl(x) { // pronto = acende o estilo; do Premiere = template de todo mundo
+    if (x.kit) C.quick = U.sty = x.kit; else { C.tpl = x.file; choose.ids.forEach(function (k) { const s = C.styles[k]; if (s.tpl && !choose.L.some(function (t) { return t.file === s.tpl; })) s.tpl = ''; }); }
+    FC.saveConfig(); A.close(); if (U.tab === 2) draw(); apply();
   }
-  function useTpl(f) { if (FC.library.kit(f) && !useTpl.ok) { const ids = choose.ids.slice(), L = choose.L; pick(f, Object.keys(C.styles).filter(function (k) { return k[0] !== 'q'; }), function () { useTpl.ok = 1; choose.ids = ids; choose.L = L; useTpl(f); }); return; } useTpl.ok = 0; C.tpl = f; choose.ids.forEach(function (k) { const s = C.styles[k]; if (s.tpl && !choose.L.some(function (t) { return t.file === s.tpl; })) s.tpl = ''; }); FC.saveConfig(); A.close(); if (U.tab === 2) draw(); apply(); }
 
   // some com animacao: a janela de verdade sai na hora (nada fica travado) e uma copia sem clique faz a saida
   function vanish(box) {
@@ -377,16 +406,16 @@
   function notice(t, p) { over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true"><b>' + esc(t) + '</b><p>' + esc(p) + '</p><button class="btn p" data-a="close">Entendi</button></div></div>'; over.querySelector('button').focus(); }
   // passo a passo, com as palavras que aparecem no Premiere
   const HELP = {
-    tpl: ['Como criar o seu template', 'A legenda sai com a cara do template: fonte, cor, contorno, sombra, posição e animação.', [
+    tpl: ['Usar os seus Graphic Templates', 'O ForeverCaption acha sozinho os templates salvos no Premiere e troca só o texto. Fonte, cor, posição, efeitos e animação vêm do template. O original nunca é alterado.', [
       ['Escreva um texto na timeline', 'No Premiere, use a ferramenta de texto (tecla T) e digite uma palavra qualquer.'],
-      ['Deixe do seu jeito', 'Fonte, cor, contorno, posição. Se quiser animação, coloque os efeitos nesse mesmo clipe. Deixe um texto só e centralizado.'],
-      ['Exporte como template', 'Clique no clipe com o botão direito e escolha a opção de exportar como modelo (em inglês, Export As Motion Graphics Template). No destino, deixe a pasta local de modelos (Local Templates Folder).'],
-      ['Escolha aqui', 'Volte em Estilo e abra Template. O seu aparece no começo da lista.']], 'Baixou um .mogrt pronto? Instale pelo painel de gráficos do Premiere e ele aparece aqui também.'],
+      ['Deixe do seu jeito', 'Fonte, cor, contorno, posição. Quer animação? Coloque os efeitos nesse mesmo clipe. Deixe um texto só e centralizado.'],
+      ['Salve como Graphic Template', 'Clique no clipe com o botão direito e escolha Export As Motion Graphics Template (exportar como modelo de gráficos). No destino, deixe Local Templates Folder (pasta local de modelos). É por essa pasta que o plugin reconhece.'],
+      ['Escolha aqui', 'Volte para a aba Estilo e abra Template. Ele já está na lista.']], '<strong>Já tem templates prontos?</strong> Os que estão nessa pasta já aparecem na lista. Baixou um .mogrt? Instale pelo painel de gráficos do Premiere. Se um não aparecer, ele foi salvo em outro lugar, como uma Library: exporte de novo para a pasta local.'],
     uso: ['Como usar', '', [
       ['Escolha o trecho', 'Selecione o clipe ou marque I e O na timeline.'],
       ['Transcreva', 'Com mais de uma faixa, na primeira vez diga quem fala em cada uma. A do jogo fica em “Ignorar”.'],
       ['Confira as falas', 'Clique numa frase para corrigir. O sublinhado mostra onde ele ficou em dúvida.'],
-      ['Escolha o estilo', 'Template, cor, palavra acendendo e efeitos, para cada pessoa. Para destacar uma legenda, selecione ela na timeline e clique em Grito ou Deboche.'],
+      ['Escolha o estilo', 'Template, cor, palavra acendendo e efeitos, para cada pessoa. Ou clique em um estilo pronto, como Viral ou Grito, antes de aplicar.'],
       ['Aplique na timeline', 'Mudou algo depois? Aplique de novo: só entra o que mudou.']], 'Tudo o que você escolhe fica salvo para a próxima vez.'],
   };
   function help(k) { const h = HELP[k]; yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true" class="who help"><b>' + h[0] + '</b>' + (h[1] ? '<p>' + h[1] + '</p>' : '') + '<ol>' + h[2].map(function (x) { return '<li><strong>' + x[0] + '</strong><span>' + x[1] + '</span></li>'; }).join('') + '</ol><p>' + h[3] + '</p><button class="btn p" data-a="close">Entendi</button></div></div>'; over.querySelector('button').focus({ preventScroll: true }); }
@@ -409,7 +438,8 @@
     run: run, named: function () { FC.timeline.hush(); shot.tracks.forEach(function (t) { const k = C.tracks[t.id]; if (shot.tracks.length > 1) delete k.ask; t.clips.forEach(function (c) { if (c.guess) (k.snd = k.snd || {})[c.n] = c.st; }); }); FC.saveConfig(); vanish(over); start(shot); },
     ear: function (id, b) { const was = b.dataset.on; over.querySelectorAll('[data-a^=ear]').forEach(function (x) { delete x.dataset.on; x.innerHTML = PLAY; }); FC.timeline.hush(); if (was) return; b.dataset.on = 1; b.innerHTML = STOP; const off = function () { delete b.dataset.on; b.innerHTML = PLAY; }; FC.timeline.listen(shot, id, off).catch(function (e) { off(); toast(big(why(e))); }); },
     cancel: function () { if (U.job) { U.job.stop = true; if (U.job.h) U.job.h.stop(); } }, dl: getModel, nodl: E.stopDownload, upd: function () { check(true); },
-    flip: function (k, b) { press(k, b); }, keep: function (b) { press('keep', b); if (C.keep) preheat(); },
+    flip: function (k, b) { press(k, b); if (k !== 'direct') draw(); }, // a lista por baixo dos Ajustes ja muda
+    keep: function (b) { press('keep', b); if (C.keep) preheat(); },
     seg: function (k, v, b) { const x = k === 'model' ? v : +v; if (C[k] === x) return; if (k === 'model' && (U.dl || U.job)) { toast(U.dl ? 'Espere o download terminar' : 'Espere a transcrição terminar'); return; } C[k] = x; FC.saveConfig(); const g = b.parentNode; g.style.setProperty('--i', Array.from(g.children).indexOf(b)); Array.from(g.children).forEach(function (y) { y.classList.toggle('on', y === b); }); if (k === 'model') { U.err = ''; E.stop(); preheat(); setTimeout(function () { if (over.querySelector('.sheet')) cfg(true); }, 420); } },
     play: function (id) { // de novo no mesmo = parar
       const f = byId(id), on = U.play === id; FC.timeline.halt(); if (on || !f) return; U.play = id; playing();
@@ -425,25 +455,26 @@
       if (P.falas[i + 1]) M.push(['Juntar com a de baixo', function () { A.join(id); }]); M.push(['Apagar esta fala', function () { A.del(id); }]);
       pop(b, M.map(function (m) { return m[0]; }), -1, function (n) { M[n][1](); }); if (t) t.blur();
     },
-    q: function (id, k) { const f = byId(id); f.q = k; f.ws.forEach(function (w) { delete w.q; }); P.save(); refresh(id); }, use: use,
+    q: function (id, k) { const f = byId(id), S = qs(f), on = S.length === 1 && S[0] === k; f.q = on ? (active() ? '-' : '') : k === active() ? '' : k; f.ws.forEach(function (w) { delete w.q; }); P.save(); refresh(id); }, // '-' = sem estilo rapido, mesmo com um aceso
     fix: function (id, k) { const f = byId(id), w = f.ws[k], to = w.s, was = T.bare(w.t); w.t = T.wear(w.t, to); w.ok = 1; delete w.s; G.learn(was, to); P.save(); refresh(id); toast('Vou lembrar de “' + to + '”'); },
     okf: function (id) { byId(id).ws.forEach(function (w) { w.ok = 1; delete w.s; }); P.save(); refresh(id); },
     okw: function (id, k) { const w = byId(id).ws[k]; w.ok = 1; delete w.s; P.save(); refresh(id); },
-    who: function (id, w) { const f = byId(id), was = f.w; if (was === w && !f.wd) return; f.w = w; f.wm = 1; delete f.wd; if (heard[id] && w[0] !== 'A' && f.b - f.a >= 0.8) FC.voice.learn(w, heard[id]); P.save(); refresh(id); },
+    who: function (id, w) { const f = byId(id), was = f.w; if (was === w && !f.wd) return; f.w = w; f.wm = 1; delete f.wd; if (C.folks[w]) delete C.folks[w].off; if (heard[id] && w[0] !== 'A' && f.b - f.a >= 0.8) FC.voice.learn(w, heard[id]); P.save(); refresh(id); },
     newp: function (id) {
       const f = byId(id), c = f.c || (f.w[0] === 'A' ? f.w : ''), t = C.tracks[c]; refresh(id); if (U.job || !t || t.on === 3 || asked[c]) { if (!U.job) alone(id); return; }
       yes = null; over.innerHTML = '<div class="dlg"><div role="dialog" aria-modal="true"><b>Separar as vozes dessa faixa?</b><p>Se tem mais de uma pessoa falando nela, ele reconhece cada uma pela voz. Da próxima vez já separa sozinho.</p><div class="r"><button class="btn p" data-a="parts:' + c + '">Separar</button><button class="btn" data-a="one:' + id + ':' + c + '">Só nesta fala</button></div></div></div>'; over.querySelector('button').focus();
     },
     bye: function () { if (U.job) { toast('Espere a transcrição terminar'); return; } ask('Esquecer as vozes?', 'Ele deixa de reconhecer quem já ouviu, você também, e aprende de novo nos próximos vídeos. As falas prontas não mudam.', 'Esquecer', function () {
-      FC.voice.forget('EU'); Object.keys(C.folks).forEach(function (k) { FC.voice.forget(k); if (k !== 'EU') C.folks[k].off = 1; }); // nome e estilo ficam guardados: falas de outro projeto podem usar
-      Object.keys(C.tracks).forEach(function (k) { if (C.tracks[k].on === 3) C.tracks[k].on = 1; }); FC.saveConfig(); draw(); cfg(true); toast('Vozes esquecidas'); }); },
+      heard = {}; FC.voice.forget('EU'); Object.keys(C.folks).forEach(function (k) { FC.voice.forget(k); if (k !== 'EU') C.folks[k].off = 1; }); // nome e estilo ficam guardados: falas de outro projeto podem usar
+      FC.saveConfig(); draw(); cfg(true); toast('Vozes esquecidas'); }); },
     parts: function (c) { vanish(over); yes = null; apart(c); }, one: function (id, c) { asked[c] = 1; vanish(over); yes = null; alone(id); },
     split: function (id, at) { const i = P.falas.findIndex(function (f) { return f.id === id; }), r = T.split(P.falas[i], +at || 0); if (r.length < 2) { toast('Só tem uma palavra'); return; } snap(); r[1].id = newId(); P.falas.splice(i, 1, r[0], r[1]); P.save(); refresh(id); toast('Fala dividida', 'Desfazer', undo); },
     join: function (id) { const i = P.falas.findIndex(function (f) { return f.id === id; }); if (!P.falas[i + 1]) return; snap(); P.falas.splice(i, 2, T.join(P.falas[i], P.falas[i + 1])); P.save(); refresh(id); toast('Falas juntas', 'Desfazer', undo); },
     del: function (id) { snap(); const e = node(id); P.falas = P.falas.filter(function (f) { return f.id !== id; }); U.sel = ''; e.classList.add('gone'); setTimeout(function () { if (P.falas.length) list(); else draw(); }, 200); toast('Fala tirada', 'Desfazer', undo); },
-    vert: function (v) { C.vert = +v; FC.saveConfig(); draw(); }, sty: function (k) { U.sty = k; U.open = -1; draw(); },
-    newq: function () { const k = 'q' + newId(); let n = FC.quick().length + 1; const has = function (x) { return FC.quick().some(function (q) { return C.styles[q].n === x; }); }; while (has('Estilo ' + n)) n++; C.styles[k] = FC.style('Estilo ' + n); U.sty = k; FC.saveConfig(); draw(); const i = $('qn'); i.focus(); i.select(); },
-    delq: function () { const k = U.sty, s = C.styles[k]; delete C.styles[k]; U.sty = ''; FC.saveConfig(); draw(); toast('Estilo “' + s.n + '” apagado', 'Desfazer', function () { C.styles[k] = s; U.sty = k; FC.saveConfig(); draw(); }); },
+    vert: function (v) { C.vert = +v; FC.saveConfig(); draw(); }, sty: function (k) { const off = k[0] === 'q' && active() === k; C.quick = k[0] === 'q' && !off ? k : ''; if (k[0] !== 'q') U.man = k; U.sty = off ? U.man || '' : k; U.open = -1; FC.saveConfig(); restyle(); },
+    newq: function () { const k = 'q' + newId(); let n = FC.quick().length + 1; const has = function (x) { return FC.quick().some(function (q) { return C.styles[q].n === x; }); }; while (has('Estilo ' + n)) n++; const from = cur(), s = C.styles[k] = JSON.parse(JSON.stringify(from)); s.n = 'Estilo ' + n; s.own = FC.own(U.sty); delete s.tom; if (!FC.tplOf(s)) { if (C.tpl) s.tpl = C.tpl; else s.kit = 'Viral'; } /* nasce igual ao que esta na previa */ U.sty = C.quick = k; FC.saveConfig(); draw(); const i = $('qn'); i.focus(); i.select(); },
+    orig: function () { const k = U.sty, s = C.styles[k]; C.styles[k] = FC.ready(k); FC.saveConfig(); restyle(); toast('“' + C.styles[k].n + '” voltou ao original', 'Desfazer', function () { C.styles[k] = s; FC.saveConfig(); if (U.tab === 2) draw(); }); },
+    delq: function () { const k = U.sty, s = C.styles[k]; delete C.styles[k]; U.sty = C.quick = ''; FC.saveConfig(); draw(); toast('Estilo “' + s.n + '” apagado', 'Desfazer', function () { C.styles[k] = s; U.sty = C.quick = k; FC.saveConfig(); draw(); }); },
     fxo: function (i) { i = +i; const L = document.querySelectorAll('.fx'), was = U.open; if (was >= 0 && L[was]) { slide(L[was], false); L[was].querySelector('button').setAttribute('aria-expanded', false); } U.open = was === i ? -1 : i; if (U.open >= 0) { slide(L[i], true); L[i].querySelector('button').setAttribute('aria-expanded', true); } },
     fxt: function (i, b) { const f = cur().fx[i]; f.on = f.on ? 0 : 1; b.setAttribute('aria-pressed', !!f.on); b.closest('.fx').classList.toggle('off', !f.on); $('pvn').hidden = !far(cur()); FC.saveConfig(); },
     own: function (v) { own(+v); },
@@ -451,7 +482,7 @@
     nomenu: function () { closeMenus(true); },
     tpls: function () {
       const m = $('tplm'), s = cur(), L = U.tpls = FC.library.templates(); const was = opened('tplm'); closeMenus(); if (was) return; const all = nameOf(L, C.tpl), find = findTpl(L);
-      menu(m, 'Buscar template', function (q) { return (!q && s.tpl && all ? [{ n: 'Usar o de todos (' + all + ')', file: '' }] : []).concat(find(q)); }, function (x) { closeMenus(true); pick(x.file, [U.sty], function () { s.tpl = x.file; FC.saveConfig(); if (U.tab === 2) draw(); }); });
+      menu(m, 'Buscar template', function (q) { return (!q && !active() && s.tpl && all ? [{ n: 'Usar o de todos (' + all + ')', file: '' }] : []).concat(find(q)); }, function (x) { closeMenus(true); C.quick = ''; if (U.sty[0] === 'q') U.sty = U.man || ''; const p = cur(); if (x.file && !nameOf(L, C.tpl)) { C.tpl = x.file; p.tpl = ''; } else p.tpl = x.file; FC.saveConfig(); if (U.tab === 2) draw(); });
     },
     fonts: function () { const m = $('fontm'), was = opened('fontm'); closeMenus(); if (was) return; const s = cur(); let L = U.fonts || []; const go = menu(m, 'Buscar fonte', function (q) { return (!q && s.fontOn ? ['A do template'] : []).concat(L.filter(function (n) { return T.plain(n).indexOf(q) >= 0; })).slice(0, 40).map(function (n) { return { n: n, face: FC.library.face(n) }; }); }, function (x) { s.fontOn = x.n === 'A do template' ? 0 : 1; if (s.fontOn) s.font = x.n; FC.saveConfig(); closeMenus(true); $('fontb').textContent = x.n; }); if (!U.fonts) FC.library.fonts().then(function (F) { if (F.length) { U.fonts = L = F; if (opened('fontm')) go(); } }); },
     cor: function (k, c) { COR[k].set(cur(), typeof c === 'string' ? c : ''); FC.saveConfig(); paintCor(k); },
@@ -480,7 +511,7 @@
     if (d.s) { t.style.setProperty('--v', t.value + '%'); t.nextElementSibling.textContent = t.value; const r = d.s.split(':'), s = cur(); if (r[0] === 'fx') s.fx[r[1]].p[r[2]] = +t.value; else s[r[0]] = +t.value; if (r[0] === 'stroke') s.strokeOn = 1; FC.saveConfig(); }
     else if (d.n) { const p = who(d.n), v = t.value.trim(); if (d.n[0] === 'A') { p.n = v || 'Faixa ' + d.n.slice(1); if (p.on === 2 && C.folks.EU) C.folks.EU.n = p.n; } else if (v) { p.n = v; delete p.auto; } FC.saveConfig(); if (U.tab === 1) list(); }
     else if (d.t) { const f = byId(d.t); if (!f || !base) return; const ws = T.retime(base, t.value); grow(t); if (ws.length) { ws.forEach(function (w, i) { const o = base.ws.find(function (x) { return x.a === w.a && x.b === w.b; }); if (o && w.t !== o.t && T.show(o.t, PLAIN()) === w.t) ws[i] = o; }); f.ws = ws; P.save(); list(); const a = t.closest('.fi').querySelector('.ask'); if (a && !f.ws.some(T.doubt)) a.remove(); } }
-    else if (t.id === 'qn') { cur().n = t.value.trim() || 'Sem nome'; FC.saveConfig(); const c = body.querySelector('.chip.qk.on button > span'); if (c) c.textContent = cur().n; }
+    else if (t.id === 'qn') { cur().n = t.value.trim() || 'Sem nome'; FC.saveConfig(); const c = body.querySelector('.chip.on'); if (c) c.lastChild.textContent = cur().n; $('ft').innerHTML = foot(); const q = body.querySelector('.qnm'); if (q) q.textContent = cur().n; }
   });
   document.addEventListener('focusout', function (e) { // uma palavra corrigida a mao: oferece para lembrar
     const id = e.target.dataset && e.target.dataset.t; if (!id || !base || base.id !== id) return; const f = byId(id), b = base; base = null; if (!f) return; if (!e.target.value.trim()) { e.target.value = shownText(f); grow(e.target); return; }
@@ -538,7 +569,7 @@
   $('upd').addEventListener('click', function () { offer(); });
 
   document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; if (!up.hidden) notNow(); else if (over.innerHTML) A.close(); else { wheelEnd(true); closeMenus(true); } });
-  async function project() { if (U.job) return; const r = await FC.host('fc_projectPath'); if (U.job || FC.isField(document.activeElement)) return; if (P.open(r.ok ? r.value : '')) { P.falas.forEach(function (f) { if (!f.id) f.id = newId(); FC.track(f.w); }); U.sel = ''; U.last = null; back = null; draw(); } }
+  async function project() { if (U.job) return; const r = await FC.host('fc_projectPath'); if (U.job || FC.isField(document.activeElement)) return; if (P.open(r.ok ? r.value : '')) { P.falas.forEach(function (f) { if (!f.id) f.id = newId(); who(f.w); }); U.sel = ''; U.last = null; back = null; draw(); } }
   document.documentElement.addEventListener('mouseenter', peek);
   window.addEventListener('focus', function () {
     peek();

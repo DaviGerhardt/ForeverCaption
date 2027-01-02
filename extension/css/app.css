@@ -141,6 +141,11 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .ln .sws{padding:7px 0}.cp .hx{color:var(--fg);text-transform:uppercase;flex:1;width:0;height:38px;margin:0;padding:0 8px 0 0;background:none;box-shadow:none;font-variant-numeric:tabular-nums;letter-spacing:.04em}.cp .hx:focus-visible{box-shadow:none}.cp .ic{flex:none;width:36px;height:36px;padding:0;display:grid;place-items:center}
 .cpl{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}.cp .sws button{width:26px;height:26px;padding:0;border-radius:50%}
 .two{grid-template-columns:minmax(0,1fr) 40px}.qs{display:flex;flex-wrap:wrap;gap:6px}#now:empty{display:none}
-.chip.qk{padding:0;gap:0;overflow:hidden}.qk button{height:36px;color:inherit;font:inherit;background:none;display:inline-flex;align-items:center;gap:7px;padding:0 6px 0 13px}.qk button+button{padding:0 11px 0 7px;opacity:.6}.qk button:hover{background:rgba(255,255,255,.07)}.qk button+button:hover{opacity:1}
 .trk.ear.solo{grid-template-columns:28px minmax(0,1fr) 34px}.trk.solo span{font-weight:600}
 .dlg .r{padding:0;background:none}
+.note.hint{margin:-2px 2px 9px}
+.sws button{transition:transform .16s,box-shadow .16s}.sws button:hover{transform:scale(1.1)}.sws .new{animation:swin .34s cubic-bezier(.2,1.4,.4,1)}@keyframes swin{from{transform:scale(0)}}
+.view{overflow-y:overlay}#now>*{animation:rise .36s var(--ease) both}
+.trk.ear{grid-template-columns:28px minmax(0,1fr) 34px 124px}.trk.ear.solo{grid-template-columns:28px minmax(0,1fr) 34px}
+@media(max-width:330px){.dlg{padding:10px}.trk.ear{grid-template-columns:24px minmax(0,1fr) 30px 122px;gap:4px}.trk.ear.solo{grid-template-columns:24px minmax(0,1fr) 30px}.trk.ear input{padding:0 4px}.snd{grid-template-columns:minmax(0,1fr);gap:4px;padding-left:28px}.trk:not(.ear) select{font-size:13px;padding-left:6px}}
+.pvw{height:204px}.qs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-10px;padding-right:22px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),transparent)}.qs::-webkit-scrollbar{display:none}.qs .chip{flex:none}

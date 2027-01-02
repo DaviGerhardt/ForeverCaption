@@ -101,22 +101,7 @@ function fc_capList(from, to) {
     } catch (e) { return fc_err(e); }
 }
 // tira so estas. rows: faixa e inicio, uma por linha
-// as legendas do ForeverCaption que a pessoa selecionou
-function fc_capSel() {
-    try {
-        var seq = app.project.activeSequence, out = [], i, j, c, on; if (!seq) return "ERR|Abra uma sequência na timeline primeiro";
-        for (i = 0; i < seq.videoTracks.numTracks; i++) for (j = 0; j < seq.videoTracks[i].clips.numItems; j++) { c = seq.videoTracks[i].clips[j]; if (!fc_mine(c)) continue; on = false; try { on = c.isSelected(); } catch (e1) {} if (on) out.push([i, c.start.seconds, c.end.seconds, encodeURIComponent(c.name)].join("\t")); }
-        return "OK|" + out.join("\n");
-    } catch (e) { return fc_err(e); }
-}
-// a legenda trocada volta selecionada: da para experimentar outro estilo em seguida
-function fc_capPick(rows) {
-    try {
-        var seq = app.project.activeSequence, L = String(rows).split("\n"), n = 0, i, j, c, C;
-        for (i = 0; i < L.length; i++) { c = L[i].split("\t"); C = seq.videoTracks[Number(c[0])].clips; for (j = 0; j < C.numItems; j++) if (fc_mine(C[j]) && Math.abs(C[j].start.seconds - Number(c[1])) < 0.03) { C[j].setSelected(true, true); n++; break; } }
-        return "OK|" + n;
-    } catch (e) { return fc_err(e); }
-}
+function fc_frame() { try { var s = app.project.activeSequence; return "OK|" + s.frameSizeHorizontal + "\t" + s.frameSizeVertical; } catch (e) { return fc_err(e); } }
 function fc_capDrop(rows) {
     try {
         var seq = app.project.activeSequence, L = String(rows).split("\n"), W = {}, n = 0, i, j, k, c, C;

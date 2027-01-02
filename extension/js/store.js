@@ -21,6 +21,7 @@
     model: 'preciso', keep: 1, direct: 1, words: 3, cas: 0, punc: 0, mul: 0, cens: 0, acc: 0, vert: 0,
     tracks: {},   // { A1: { n: nome, on: 1 } }
     tpl: '',      // template padrao
+    quick: '',    // estilo rapido aceso
     folks: {},    // { EU: a pessoa que usa, P...: outras vozes } { n: nome, auto: 1 = nome que ele deu }
     styles: null, // { A1: estilo da pessoa, q...: estilo rapido }
   };
@@ -31,7 +32,22 @@
   if (!c.ap) { c.direct = 0; c.ap = 1; } // legenda na timeline e nova: a pessoa liga o "Aplicar direto" depois de ver funcionando
   if (c.model !== 'leve') c.model = 'preciso'; // o "Maximo" saiu: errava mais e era mais lento
   c.folks = obj(c.folks);
-  if (!c.styles) c.styles = { qgrito: FC.style('Grito', { size: 78, color: '#ff4d4d', stroke: 35, fx: [fx('pop', 1), fx('wave', 0), fx('trem', 1, [90, 85])] }), qdeboche: FC.style('Deboche', { color: '#ffe03d', size: 50, fx: [fx('pop', 0), fx('wave', 1), fx('trem', 0)] }) };
+  // Estilos prontos. Cada um e completo: usa o template do plugin (kit) e nunca se mistura com o template da pessoa
+  const READY = {
+    qviral: ['Viral', { kit: 'Viral', own: 0, lit: '#ffe03d' }],
+    qviralalto: ['Viral alto', { kit: 'Viral alto', own: 0, lit: '#ffe03d' }],
+    qviralgibi: ['Viral gibi', { kit: 'Viral gibi', own: 0, lit: '#ffe03d' }],
+    qgrito: ['Grito', { kit: 'Viral', size: 78, color: '#ff4d4d', colOn: 1, stroke: 35, fx: [['pop', 1], ['wave', 0], ['trem', 1, [90, 85]]] }],
+    qdeboche: ['Deboche', { kit: 'Viral', size: 50, color: '#ffe03d', colOn: 1, fx: [['pop', 0], ['wave', 1], ['trem', 0]] }],
+  };
+  FC.ready = function (k) { const r = READY[k]; if (!r) return null; const o = Object.assign({}, r[1]); if (o.fx) o.fx = o.fx.map(function (x) { return fx(x[0], x[1], x[2] && x[2].slice()); }); return FC.style(r[0], o); };
+  if (!c.styles) c.styles = {};
+  if (!c.pr) { // os virais ficavam escondidos na lista de templates, e o Grito entrava por cima do template da pessoa
+    const old = Object.keys(c.styles).length;
+    Object.keys(READY).forEach(function (k) { const s = c.styles[k]; if (!s) { if (!old || READY[k][1].own === 0) c.styles[k] = FC.ready(k); } else if (!s.tpl) s.kit = READY[k][1].kit; });
+    Object.keys(c.styles).forEach(function (k) { const s = c.styles[k]; if (k[0] === 'q' && !s.tpl && !s.kit) { if (c.tpl) { s.tpl = c.tpl; if (s.own === undefined) s.own = 1; } else s.kit = 'Viral'; } }); c.pr = 1;
+  }
+  FC.tplOf = function (s) { return s.tpl || (s.kit ? path.join(FC.paths.extension, 'modelos', s.kit + '.mogrt') : ''); };
   let t = 0;
   FC.saveConfig = function (now) { clearTimeout(t); if (now === true) { t = 0; save(FC.paths.config, c); } else t = setTimeout(function () { FC.saveConfig(true); }, 300) || 1; };
 
@@ -40,19 +56,23 @@
   FC.track = function (id) { // primeira vez de uma faixa: nome e estilo de partida
     const n = Number(String(id).replace(/\D/g, '')) || 1;
     if (!c.tracks[id]) c.tracks[id] = { n: 'Faixa ' + n, on: 1, ask: 1 }; // ask: ninguem disse ainda de quem e
-    if (!c.styles[id]) c.styles[id] = FC.style('', { color: COLORS[(n - 1) % 6], tom: TONS[(n - 1) % 6] });
+    if (!c.styles[id]) { // primeira pessoa de todas: nasce com o que foi escolhido antes de transcrever
+      const first = c.styles.EU && Object.keys(c.styles).every(function (k) { return k[0] === 'q' || k === 'EU'; });
+      c.styles[id] = first ? JSON.parse(JSON.stringify(c.styles.EU)) : FC.style('', { color: COLORS[(n - 1) % 6] }); c.styles[id].tom = TONS[(n - 1) % 6];
+    }
     return c.tracks[id];
   };
   // Pessoa: a dona de uma faixa (A1, A2...), quem usa o plugin (EU) ou uma voz que ele separou (P...)
   FC.person = function (id, n) {
     if (id[0] === 'A') return FC.track(id);
-    if (!c.folks[id]) { let k = 1; const has = function (x) { return Object.keys(c.folks).some(function (y) { return c.folks[y].n === x; }); }; while (has('Pessoa ' + k)) k++; c.folks[id] = n ? { n: n } : { n: id === 'EU' ? 'Eu' : 'Pessoa ' + k, auto: 1 }; }
+    if (!c.folks[id]) { let k = 1; const has = function (x) { return Object.keys(c.folks).some(function (y) { return c.folks[y].n === x && !c.folks[y].off; }); }; while (has('Pessoa ' + k)) k++; c.folks[id] = n ? { n: n } : { n: id === 'EU' ? 'Eu' : 'Pessoa ' + k, auto: 1 }; }
     if (!c.styles[id]) { const u = {}; Object.keys(c.folks).concat(Object.keys(c.tracks)).forEach(function (y) { if (c.styles[y]) u[c.styles[y].color] = 1; }); let i = id === 'EU' ? 0 : COLORS.findIndex(function (x) { return !u[x]; }); if (i < 0) i = Object.keys(c.folks).length % 6; c.styles[id] = FC.style('', { color: COLORS[i], tom: TONS[i] }); }
     return c.folks[id];
   };
   // tamanho e efeitos: 1 = os do painel, 0 = os do template. Estilo rapido ja nasce com os dele
   FC.own = function (k) { const s = c.styles[k] || {}; return s.own === undefined ? (k[0] === 'q' && !s.tpl ? 1 : 0) : s.own; };
-  FC.quick = function () { return Object.keys(c.styles).filter(function (k) { return k[0] === 'q'; }); };
+  const ORDER = Object.keys(READY), at = function (k) { const i = ORDER.indexOf(k); return i < 0 ? 99 : i; };
+  FC.quick = function () { return Object.keys(c.styles).filter(function (k) { return k[0] === 'q'; }).sort(function (a, b) { return at(a) - at(b); }); };
 
   // ---------- glossario ----------
   const g = load(FC.paths.glossary); g.words = Array.isArray(g.words) ? g.words.filter(function (w) { return typeof w === 'string'; }) : []; g.learned = obj(g.learned);
@@ -70,15 +90,17 @@
   FC.project = {
     get falas() { return data.falas; }, set falas(v) { data.falas = v; FC.project.save(); },
     get name() { return name; },
+    get range() { return data.range; }, set range(v) { data.range = v; FC.project.save(); }, // trecho transcrito [de, ate]: aplicar de novo limpa ate as falas apagadas nas pontas
+    hold: false, // transcrevendo: o arquivo so muda quando acabar. Fechar no meio nao perde as falas antigas
     get put() { return data.put; }, set put(v) { data.put = v; FC.project.save(); }, // o que esta na timeline: { base, L: [{ a, b, l, k }] }
     open: function (p) { // '' = projeto ainda nao salvo no Premiere
       const f = path.join(FC.paths.projects, crypto.createHash('md5').update(String(p || 'sem projeto').toLowerCase()).digest('hex').slice(0, 16) + '.json');
       if (f === file) return false;
       FC.project.flush(); file = f; name = p ? String(p).split(/[\\/]/).pop() : ''; const d = load(f);
-      data = { path: p || '', falas: Array.isArray(d.falas) ? d.falas.filter(function (x) { return x && Array.isArray(x.ws) && x.ws.length && x.w; }) : [], put: d.put && Array.isArray(d.put.L) ? d.put : null };
+      data = { path: p || '', falas: Array.isArray(d.falas) ? d.falas.filter(function (x) { return x && Array.isArray(x.ws) && x.ws.length && x.w; }) : [], put: d.put && Array.isArray(d.put.L) ? d.put : null, range: Array.isArray(d.range) ? d.range : null };
       return true;
     },
-    save: function () { clearTimeout(pt); pt = setTimeout(FC.project.flush, 400) || 1; },
+    save: function () { if (FC.project.hold) return; clearTimeout(pt); pt = setTimeout(FC.project.flush, 400) || 1; },
     flush: function () { if (!pt) return; clearTimeout(pt); pt = 0; if (!file) return; try { FC.mkdirp(FC.paths.projects); } catch (e) {} save(file, data); },
   };
   window.addEventListener('beforeunload', function () { if (t) FC.saveConfig(true); FC.project.flush(); });

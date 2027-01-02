@@ -133,6 +133,7 @@
     let left = L.length; return xml.replace(/<PointComponentParam ObjectID="(\d+)"[\s\S]*?<\/PointComponentParam>/g, (p, id) => (!ids[id] || !/<Name>(Position|Posi\S*)<\/Name>/i.test(p) || left-- <= 0 ? p : p.replace(/(-?\d+,-?[\d.]+:)(-?[\d.]+)(?=,)/g, (q, a, y) => a + (+y - up))));
   };
   // altura de uma linha de texto, em parte da tela (0.1 = 10%): tamanho da fonte x escala do grafico
+  const frame = function (v) { const m = /<VideoTrackGroup [\s\S]*?<FrameRect>0,0,(\d+),(\d+)</.exec(v.xml); return m ? [+m[1], +m[2]] : [1920, 1080]; };
   const lineOf = function (v) {
     let scale = 100; const at = sizeAt(v.blob), size = at ? v.blob.readFloatLE(at) : 100;
     const end = v.xml.indexOf('<MatchName>AE.ADBE Graphic Group</MatchName>'), id = end > 0 && /<Param Index="1" ObjectRef="(\d+)"\/>/.exec(v.xml.slice(v.xml.lastIndexOf('<VideoFilterComponent ', end), end)), k = id && new RegExp('<VideoComponentParam ObjectID="' + id[1] + '"[\\s\\S]*?<StartKeyframe>-?\\d+,([\\d.]+),').exec(v.xml); if (k && +k[1] > 5 && +k[1] < 1000) scale = +k[1];
@@ -148,7 +149,7 @@
     parts.m[file] = { key, v }; return v;
   }; parts.m = {};
   // -> { ae: true } (feito no After Effects: o texto muda pelo proprio Premiere) ou { text, dur }
-  M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur, line: lineOf(v), color: M.color(v.blob), font: M.font(v.blob), stroke: M.stroke(v.blob), strokeC: M.color(v.blob, 4) }; };
+  M.info = function (file) { const v = parts(file); return v.ae ? { ae: true, dur: 0 } : { ae: false, text: v.text, dur: v.dur, line: lineOf(v), color: M.color(v.blob), font: M.font(v.blob), stroke: M.stroke(v.blob), strokeC: M.color(v.blob, 4), w: frame(v)[0], h: frame(v)[1] }; };
 
   // tamanho que o Premiere guarda junto do texto: e o que ele devolve ao ler o clipe, serve para conferir
   // look = { color: '#rrggbb' ou '' (a do template), up: quanto sobe, size: vezes o tamanho do template, fx: efeitos do painel (sem = os do template),

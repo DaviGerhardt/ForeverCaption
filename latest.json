@@ -1,4 +1,4 @@
 {
-  "version": "0.1.18",
-  "notes": "Painel mais limpo: a lista de faixas saiu dos Ajustes, e as chaves de texto ficam todas juntas lá. Mais de uma pessoa na mesma faixa? Troque quem falou numa fala e ele separa as vozes."
+  "version": "0.1.19",
+  "notes": "Estilos prontos na frente: Viral, Viral alto, Viral gibi, Grito e Deboche. Clique em um, veja na prévia e aplique, sem selecionar nada na timeline. Estilo pronto e o seu Graphic Template nunca se misturam. Tem um tutorial dos Graphic Templates na aba Estilo. As últimas cores usadas ficam na fileira de cores. E várias correções."
 }

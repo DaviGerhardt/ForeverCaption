@@ -1,7 +1,7 @@
 // ForeverCaption - by revmpt
 // Texto das legendas, sem tela e sem Node: palavras -> falas -> legendas com tempo e camada.
 //   palavra = { t, a, b, p, s? }        texto, inicio, fim (segundos), certeza 0..1, sugestao
-//   fala    = { id, w, a, b, ws, q }    w = faixa de quem fala, q = estilo rapido ('' = normal)
+//   fala    = { id, w, a, b, ws, q }    w = faixa de quem fala, q = estilo pronto ('' = o que estiver aceso, '-' = nenhum)
 (function (root) {
   'use strict';
   const T = {};
@@ -161,8 +161,8 @@
     });
     push(); return out;
   };
-  // estilo rapido: vale o da palavra (posto numa legenda so, pela timeline) e, sem ele, o da fala inteira
-  T.q = (f, w) => (w.q === undefined ? f.q || '' : w.q);
+  // estilo rapido: vale o da palavra (a 0.1.17 punha numa legenda so), depois o da fala e, sem nenhum, o que esta aceso. '-' = nenhum
+  T.q = (f, w, now, has) => { let q = w.q === undefined ? f.q || '' : w.q || '-'; if (q && q !== '-' && has && !has(q)) q = ''; return q === '-' ? '' : q || now || ''; }; // estilo apagado: a fala segue o aceso
   T.text = (f) => f.ws.map((w) => w.t).join(' ');
 
   // A pessoa reescreveu a fala: quem continuou igual fica com o tempo certo,
@@ -197,7 +197,7 @@
     for (let i = 1; i < n; i++) { const gap = f.ws[i].a - f.ws[i - 1].b + (/[.,!?…]$/.test(f.ws[i - 1].t) ? 0.25 : 0), mid = 1 - Math.abs(i - n / 2) / n; const s = gap * 2 + mid * 0.6; if (s > best) { best = s; at = i; } }
     return [span(Object.assign({}, f, { ws: f.ws.slice(0, at) })), span(Object.assign({}, f, { ws: f.ws.slice(at) }))];
   };
-  T.join = (f, g) => span(Object.assign({}, f, { ws: f.ws.concat((g.q || '') === (f.q || '') ? g.ws : g.ws.map((w) => Object.assign({}, w, { q: T.q(g, w) }))).sort((x, y) => x.a - y.a) }));
+  T.join = (f, g) => span(Object.assign({}, f, { ws: f.ws.concat((g.q || '') === (f.q || '') ? g.ws : g.ws.map((w) => Object.assign({}, w, { q: w.q === undefined ? g.q || undefined : w.q }))).sort((x, y) => x.a - y.a) }));
 
   // ---------- falas -> legendas ----------
   // o = { words: 1..5 ou 6 (frase), cas, punc, cens, mul }. Cada legenda: { a, b, t, w, q, f, l } (l = camada)
@@ -205,10 +205,10 @@
     const out = [];
     falas.forEach((f) => {
       const ws = o.mul ? T.clean(f.ws) : f.ws; let c = [];
-      const push = () => { if (!c.length) return; const k = c.map((w) => ({ t: T.show(w.t, o), a: w.a })).filter((x) => x.t), t = k.map((x) => x.t).join(' '); if (t) out.push({ a: c[0].a, b: c[c.length - 1].b, t, ks: k, w: f.w, q: T.q(f, c[0]), f: f.id, ws: c }); c = []; };
+      const push = () => { if (!c.length) return; const k = c.map((w) => ({ t: T.show(w.t, o), a: w.a })).filter((x) => x.t), t = k.map((x) => x.t).join(' '); if (t) out.push({ a: c[0].a, b: c[c.length - 1].b, t, ks: k, w: f.w, q: T.q(f, c[0], o.q, o.has), f: f.id, ws: c }); c = []; };
       ws.forEach((w) => {
         const l = c[c.length - 1];
-        if (l && (T.q(f, l) !== T.q(f, w) || c.length >= (o.words > 5 ? 99 : Math.max(1, o.words)) || (o.words <= 5 && (w.a - l.b > 0.32 || (/[.!?…]$/.test(l.t) && w.a - l.b > 0.05))))) push();
+        if (l && (T.q(f, l, o.q, o.has) !== T.q(f, w, o.q, o.has) || c.length >= (o.words > 5 ? 99 : Math.max(1, o.words)) || (o.words <= 5 && (w.a - l.b > 0.32 || (/[.!?…]$/.test(l.t) && w.a - l.b > 0.05))))) push();
         c.push(w);
       });
       push();

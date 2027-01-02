@@ -20,7 +20,7 @@
     return { has: have.length, keep: list.length - todo.length, out: left.map(function (h) { return h.row; }), list: todo };
   }
   const rows = function (r) { return r ? r.split('\n').map(function (x) { const v = x.split('\t'); return { row: v[0] + '\t' + v[1], l: +v[0], a: +v[1], b: +v[2], n: decodeURIComponent(v[3]) }; }) : []; };
-  const picked = async function () { return rows(await call('fc_capSel')); }, repick = function (R) { return FC.host('fc_capPick', [R.map(function (x) { return x.row; }).join('\n')]); };
+  const frame = async function () { const r = await FC.host('fc_frame'), v = r.ok ? r.value.split('\t').map(Number) : []; return v[0] > 0 && v[1] > 0 ? v : [1920, 1080]; };
   const drop = async function (rows) { return rows.length ? Number(await call('fc_capDrop', [rows.join('\n')])) : 0; };
   const mark = function (list, base) { return { base: base, L: list.map(function (c) { return { a: +c.a.toFixed(3), b: +c.b.toFixed(3), l: c.l, k: keyOf(c) }; }) }; };
   let way = 0; // jeito que este Premiere aceitou
@@ -59,5 +59,5 @@
     const all = Date.now() - T.t0; FC.log('tempo por legenda (ms)', 'total ' + Math.round(all / n), 'importar ' + Math.round(T.imp / n), 'pior ' + T.max, 'resto ' + Math.round(T.rest / n), 'chamadas ' + T.calls, 'copias ' + Math.round(T.copy / n), 'premiere ' + Math.round(T.host / n), 'dentro ' + Math.round(T.in / n), 'conferir ' + Math.round(T.look / n));
     FC.log('legendas na timeline', String(n), 'faixas V' + (base + 1) + (layers > 1 ? ' a V' + (base + layers) : ''), 'jeito ' + way); return { count: n, from: from, to: to, base: base };
   }
-  Object.assign(FC.timeline, { ready: true, put: put, old: old, remove: remove, diff: diff, drop: drop, mark: mark, picked: picked, repick: repick, title: title, verdict: verdict });
+  Object.assign(FC.timeline, { ready: true, put: put, old: old, remove: remove, diff: diff, drop: drop, mark: mark, frame: frame, verdict: verdict });
 })();
