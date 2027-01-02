@@ -135,10 +135,11 @@
   const isBad = {}; BAD.forEach((b) => { if (!MILD[b]) isBad[b] = 1; });
   T.isBad = (w) => !!isBad[norm(w)];
 
-  // o = { cas: 0 minusculo | 1 como falado | 2 MAIUSCULO, punc, cens }
+  // o = { cas: 0 minusculo | 1 como falado | 2 MAIUSCULO, punc, cens, acc: 1 = sem acentos }
   T.show = function (t, o) {
     if (o.cens && T.isBad(t)) { const b = bare(t); t = wear(t, b[0] + '*'.repeat(b.length - 1)); }
     if (!o.punc) t = t.replace(/^["'“”(\[¿¡-]+/, '').replace(/["'“”)\].,!;:…-]+$/, '').replace(/[.,!?;:…]+$/, '');
+    if (o.acc) t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
     return o.cas === 0 ? t.toLowerCase() : o.cas === 2 ? t.toUpperCase() : t;
   };
 
@@ -160,13 +161,16 @@
     });
     push(); return out;
   };
+  // estilo rapido: vale o da palavra (posto numa legenda so, pela timeline) e, sem ele, o da fala inteira
+  T.q = (f, w) => (w.q === undefined ? f.q || '' : w.q);
   T.text = (f) => f.ws.map((w) => w.t).join(' ');
 
   // A pessoa reescreveu a fala: quem continuou igual fica com o tempo certo,
   // o resto divide o espaco que sobrou de acordo com o tamanho da palavra.
   T.retime = function (f, text) {
     const nw = String(text).trim().split(/\s+/).filter(Boolean), old = f.ws; if (!nw.length) return [];
-    if (nw.length === old.length) return nw.map((t, i) => (t === old[i].t ? old[i] : { t, a: old[i].a, b: old[i].b, p: 1, ok: 1 }));
+    const as = (w, o) => { if (o && o.q !== undefined) w.q = o.q; return w; }; // palavra nova segue o estilo da que estava ali
+    if (nw.length === old.length) return nw.map((t, i) => (t === old[i].t ? old[i] : as({ t, a: old[i].a, b: old[i].b, p: 1, ok: 1 }, old[i])));
     const n = nw.length, m = old.length, L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
     for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = norm(nw[i]) === norm(old[j].t) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
     const out = new Array(n); let i = 0, j = 0;
@@ -180,7 +184,7 @@
         if (b <= a) b = a + 0.06 * (e - k);
       }
       let tot = 0, t = a; for (let x = k; x < e; x++) tot += nw[x].length + 1;
-      for (let x = k; x < e; x++) { const d = (b - a) * (nw[x].length + 1) / tot; out[x] = { t: nw[x], a: t, b: t + d, p: 1, ok: 1 }; t += d; }
+      for (let x = k; x < e; x++) { const d = (b - a) * (nw[x].length + 1) / tot; out[x] = as({ t: nw[x], a: t, b: t + d, p: 1, ok: 1 }, out[x - 1] || out[e] || old[0]); t += d; }
       k = e;
     }
     return out;
@@ -193,7 +197,7 @@
     for (let i = 1; i < n; i++) { const gap = f.ws[i].a - f.ws[i - 1].b + (/[.,!?…]$/.test(f.ws[i - 1].t) ? 0.25 : 0), mid = 1 - Math.abs(i - n / 2) / n; const s = gap * 2 + mid * 0.6; if (s > best) { best = s; at = i; } }
     return [span(Object.assign({}, f, { ws: f.ws.slice(0, at) })), span(Object.assign({}, f, { ws: f.ws.slice(at) }))];
   };
-  T.join = (f, g) => span(Object.assign({}, f, { ws: f.ws.concat(g.ws).sort((x, y) => x.a - y.a) }));
+  T.join = (f, g) => span(Object.assign({}, f, { ws: f.ws.concat((g.q || '') === (f.q || '') ? g.ws : g.ws.map((w) => Object.assign({}, w, { q: T.q(g, w) }))).sort((x, y) => x.a - y.a) }));
 
   // ---------- falas -> legendas ----------
   // o = { words: 1..5 ou 6 (frase), cas, punc, cens, mul }. Cada legenda: { a, b, t, w, q, f, l } (l = camada)
@@ -201,10 +205,10 @@
     const out = [];
     falas.forEach((f) => {
       const ws = o.mul ? T.clean(f.ws) : f.ws; let c = [];
-      const push = () => { if (!c.length) return; const k = c.map((w) => ({ t: T.show(w.t, o), a: w.a })).filter((x) => x.t), t = k.map((x) => x.t).join(' '); if (t) out.push({ a: c[0].a, b: c[c.length - 1].b, t, ks: k, w: f.w, q: f.q || '', f: f.id }); c = []; };
+      const push = () => { if (!c.length) return; const k = c.map((w) => ({ t: T.show(w.t, o), a: w.a })).filter((x) => x.t), t = k.map((x) => x.t).join(' '); if (t) out.push({ a: c[0].a, b: c[c.length - 1].b, t, ks: k, w: f.w, q: T.q(f, c[0]), f: f.id, ws: c }); c = []; };
       ws.forEach((w) => {
         const l = c[c.length - 1];
-        if (l && (c.length >= (o.words > 5 ? 99 : Math.max(1, o.words)) || (o.words <= 5 && (w.a - l.b > 0.32 || (/[.!?…]$/.test(l.t) && w.a - l.b > 0.05))))) push();
+        if (l && (T.q(f, l) !== T.q(f, w) || c.length >= (o.words > 5 ? 99 : Math.max(1, o.words)) || (o.words <= 5 && (w.a - l.b > 0.32 || (/[.!?…]$/.test(l.t) && w.a - l.b > 0.05))))) push();
         c.push(w);
       });
       push();

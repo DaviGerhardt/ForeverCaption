@@ -18,7 +18,7 @@
   FC.newFx = fx;
   FC.style = function (n, o) { return Object.assign({ n: n, tpl: '', font: 'Segoe UI Bold', size: 46, color: '#ffffff', stroke: 0, shadow: 60, y: 20, lit: '', fx: [fx('pop', 1), fx('wave', 0), fx('trem', 0)] }, o); };
   const defaults = {
-    model: 'preciso', keep: 1, direct: 1, words: 3, cas: 0, punc: 0, mul: 0, cens: 0, vert: 0,
+    model: 'preciso', keep: 1, direct: 1, words: 3, cas: 0, punc: 0, mul: 0, cens: 0, acc: 0, vert: 0,
     tracks: {},   // { A1: { n: nome, on: 1 } }
     tpl: '',      // template padrao
     folks: {},    // { EU: a pessoa que usa, P...: outras vozes } { n: nome, auto: 1 = nome que ele deu }

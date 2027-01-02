@@ -1,4 +1,4 @@
 {
-  "version": "0.1.16",
-  "notes": "Primeira versão. Transcreve direto da timeline, no seu PC e de graça, e coloca as legendas como gráficos editáveis, com três templates prontos ou os seus."
+  "version": "0.1.17",
+  "notes": "Grito e Deboche agora entram com um clique na legenda selecionada. Opção de tirar os acentos. Quem fala em cada faixa só aparece quando o trecho tem mais de uma faixa."
 }

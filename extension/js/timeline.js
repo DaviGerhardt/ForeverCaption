@@ -34,6 +34,8 @@
     if (!fs.existsSync(file)) throw new Error('não achei o arquivo “' + base(file) + '”');
     const m = M.open(file); if (m && !m.audio.length) throw new Error('“' + base(file) + '” não tem som'); return m;
   }
+  // quais faixas entram se transcrever agora: so olha, sem abrir arquivo nenhum
+  async function peek() { const r = await FC.host('fc_scan', []), T = {}; if (r.ok) parse(r.value).clips.forEach(function (c) { if (c.use) T['A' + c.tr] = 1; }); return Object.keys(T); }
   async function scan(only) { // only = [inicio, fim]: aquele trecho, sem olhar a selecao
     const r = await FC.host('fc_scan', only || []); if (!r.ok) throw new Error(r.error);
     const s = parse(r.value); if (s.to - s.from > MAX) throw new Error('o trecho tem mais de 1 hora, escolha um menor');
